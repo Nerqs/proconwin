@@ -87,6 +87,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 
 [UninstallDelete]
 Type: files; Name: "{app}\instalar-driver.log"
+Type: files; Name: "{app}\servico.log"
 
 [Code]
 var
@@ -101,7 +102,10 @@ begin
        ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM procon_virtual.exe', '', SW_HIDE,
        ewWaitUntilTerminated, Code);
-  Sleep(500);
+  // O serviço segura o procon_service.exe; o instalar.ps1 inicia de novo.
+  Exec(ExpandConstant('{sys}\sc.exe'), 'stop ProconWinSvc', '', SW_HIDE,
+       ewWaitUntilTerminated, Code);
+  Sleep(1500);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

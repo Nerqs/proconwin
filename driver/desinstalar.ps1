@@ -17,7 +17,10 @@ if (-not $admin) {
   exit 1
 }
 
-Write-Host '1/3 Removendo o dispositivo...'
+Write-Host '1/3 Removendo o serviço e o dispositivo...'
+$service = Join-Path $here 'procon_service.exe'
+# Parar o serviço mostra de novo o Pro Controller que estiver escondido.
+if (Test-Path $service) { & $service uninstall }
 & $installer uninstall
 
 Write-Host '2/3 Removendo o pacote do driver...'

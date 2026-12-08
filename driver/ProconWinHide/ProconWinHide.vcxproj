@@ -37,7 +37,8 @@
     <PlatformToolset>WindowsUserModeDriver10.0</PlatformToolset>
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <DriverType>UMDF</DriverType>
-    <DriverTargetPlatform>Universal</DriverTargetPlatform>
+    <!-- Desktop: o filtro usa a lista de processos (tlhelp32). -->
+    <DriverTargetPlatform>Desktop</DriverTargetPlatform>
     <UMDF_VERSION_MAJOR>2</UMDF_VERSION_MAJOR>
     <UMDF_VERSION_MINOR>15</UMDF_VERSION_MINOR>
     <!-- A assinatura é feita no PC do usuário, com um certificado local

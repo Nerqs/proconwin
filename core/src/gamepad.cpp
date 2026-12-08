@@ -251,6 +251,14 @@ std::vector<std::unique_ptr<Gamepad>> OpenNewGamepads(const std::set<std::string
   return out;
 }
 
+std::vector<std::string> ListProControllerPaths() {
+  std::vector<std::string> out;
+  hid_device_info* list = hid_enumerate(kVendorNintendo, kProductProController);
+  for (const hid_device_info* d = list; d; d = d->next) out.push_back(d->path);
+  hid_free_enumeration(list);
+  return out;
+}
+
 std::unique_ptr<Gamepad> OpenGamepad(std::string& error) {
   auto pads = OpenNewGamepads({}, error);
   if (pads.empty()) return nullptr;

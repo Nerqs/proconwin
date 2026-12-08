@@ -1,5 +1,5 @@
-// Pede ao filtro ProconWinHide para esconder o controle físico dos jogos
-// enquanto o ProconWin usa ele (só o controle de Xbox virtual aparece).
+// Pede ao serviço ProconWinSvc para esconder o Pro Controller original dos
+// jogos e da Steam (só o controle de Xbox aparece), e para mostrar de novo.
 // Veja driver/include/proconwin_hide.h.
 #pragma once
 
@@ -8,30 +8,22 @@
 namespace procon {
 
 enum class HideState {
-  Off,           // opção desligada (ou nenhum controle aberto)
-  Hidden,        // escondido: os jogos só enxergam o controle de Xbox
+  Off,           // opção desligada (ou controle que não dá para esconder)
+  Hidden,        // escondido: os outros programas só enxergam o controle de Xbox
   NotInstalled,  // o filtro não está neste controle (os jogos veem os dois)
-  Busy,          // outro programa do ProconWin já escondeu este controle
-  Failed,        // não deu para abrir o controle para pedir
+  NoService,     // o serviço do ProconWin não está rodando
+  Failed,        // o serviço respondeu com erro
 };
 
 const char* HideStateText(HideState s);
 
-class DeviceHider {
- public:
-  DeviceHider() = default;
-  ~DeviceHider() { Release(); }
-  DeviceHider(const DeviceHider&) = delete;
-  DeviceHider& operator=(const DeviceHider&) = delete;
+// Esconde o controle deste caminho HID. O serviço reinicia o controle no
+// Windows: quem estava com ele aberto (inclusive este programa) perde o
+// acesso, então abra o controle só depois. detail recebe a mensagem de erro.
+HideState HideDevice(const std::string& hid_path, std::string* detail = nullptr);
 
-  // Esconde o controle deste caminho HID. Fica escondido até Release() (ou o
-  // programa fechar).
-  HideState Claim(const std::string& hid_path);
-  // Mostra o controle de novo.
-  void Release();
-
- private:
-  void* handle_ = nullptr;
-};
+// Mostra de novo todos os controles que este programa escondeu (o serviço
+// também faz isso sozinho se o programa fechar sem chamar).
+void ShowAllDevices();
 
 }  // namespace procon

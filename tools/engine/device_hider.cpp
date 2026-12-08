@@ -5,48 +5,50 @@
 #endif
 #include <windows.h>
 
-#include <cstdint>
-
 #include "proconwin_hide.h"
 
 namespace procon {
 
+namespace {
+
+// Manda uma linha e espera a resposta. false se o serviço não respondeu.
+bool Call(const std::string& request, std::string& reply) {
+  char buf[512];
+  DWORD got = 0;
+  // O serviço reinicia o controle antes de responder: pode levar uns segundos.
+  if (!CallNamedPipeW(PROCONWIN_PIPE_NAME, const_cast<char*>(request.data()),
+                      static_cast<DWORD>(request.size()), buf, sizeof(buf), &got, 15000)) {
+    return false;
+  }
+  reply.assign(buf, got);
+  return true;
+}
+
+}  // namespace
+
 const char* HideStateText(HideState s) {
   switch (s) {
-    case HideState::Off: return "desligado";
-    case HideState::Hidden: return "escondido dos jogos (só o controle de Xbox aparece)";
+    case HideState::Off: return "não escondido";
+    case HideState::Hidden: return "escondido (jogos e Steam só veem o controle de Xbox)";
     case HideState::NotInstalled: return "filtro não instalado neste controle (os jogos veem os dois)";
-    case HideState::Busy: return "outro ProconWin já escondeu este controle";
-    case HideState::Failed: return "não consegui pedir para esconder";
+    case HideState::NoService: return "serviço do ProconWin parado (reinstale o ProconWin)";
+    case HideState::Failed: return "não deu para esconder (veja servico.log na pasta do ProconWin)";
   }
   return "?";
 }
 
-HideState DeviceHider::Claim(const std::string& hid_path) {
-  Release();
-  if (hid_path.empty()) return HideState::Failed;
-  // Sem pedir leitura nem escrita: este handle só serve para o pedido, e o
-  // filtro mantém o controle escondido enquanto ele estiver aberto.
-  HANDLE h = CreateFileA(hid_path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                         OPEN_EXISTING, 0, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return HideState::Failed;
-  uint32_t magic = PROCONWIN_HIDE_MAGIC;
-  uint32_t version = 0;
-  DWORD got = 0;
-  if (!DeviceIoControl(h, IOCTL_PROCONWIN_HIDE_CLAIM, &magic, sizeof(magic), &version,
-                       sizeof(version), &got, nullptr)) {
-    DWORD err = GetLastError();
-    CloseHandle(h);
-    return err == ERROR_BUSY ? HideState::Busy : HideState::NotInstalled;
-  }
-  handle_ = h;
-  return HideState::Hidden;
+HideState HideDevice(const std::string& hid_path, std::string* detail) {
+  std::string reply;
+  if (!Call("HIDE " + hid_path, reply)) return HideState::NoService;
+  if (reply == "OK") return HideState::Hidden;
+  if (reply == "NOFILTER") return HideState::NotInstalled;
+  if (detail) *detail = reply;
+  return HideState::Failed;
 }
 
-void DeviceHider::Release() {
-  if (!handle_) return;
-  CloseHandle(static_cast<HANDLE>(handle_));
-  handle_ = nullptr;
+void ShowAllDevices() {
+  std::string reply;
+  Call("SHOWALL", reply);
 }
 
 }  // namespace procon

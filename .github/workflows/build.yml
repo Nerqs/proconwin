@@ -82,7 +82,7 @@ jobs:
       - name: Compilar as ferramentas
         run: |
           cmake -S . -B build "-DPROCON_VERSION=${{ steps.versao.outputs.version }}"
-          cmake --build build --config Release --target procon_proto procon_virtual procon_tray procon_install
+          cmake --build build --config Release --target procon_proto procon_virtual procon_tray procon_install procon_service
       - name: Montar o pacote
         run: |
           New-Item -ItemType Directory -Force pacote\driver | Out-Null
@@ -105,7 +105,7 @@ jobs:
           Copy-Item $hinf.FullName, $hdll.FullName pacote\driver-ocultar
           & $inf2cat.FullName /driver:pacote\driver-ocultar /os:10_X64 /verbose
           if ($LASTEXITCODE -ne 0) { throw "inf2cat do filtro falhou" }
-          Copy-Item build\Release\procon_proto.exe, build\Release\procon_virtual.exe, build\Release\procon_tray.exe, build\Release\procon_install.exe pacote\
+          Copy-Item build\Release\procon_proto.exe, build\Release\procon_virtual.exe, build\Release\procon_tray.exe, build\Release\procon_install.exe, build\Release\procon_service.exe pacote\
           Copy-Item driver\instalar.ps1, driver\desinstalar.ps1, driver\remover-filtro.ps1 pacote\
           Copy-Item driver\README.md pacote\LEIA-ME.md
           Copy-Item third_party\licenses -Recurse pacote\licencas

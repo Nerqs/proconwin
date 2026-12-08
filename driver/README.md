@@ -81,20 +81,24 @@ O jeito fácil é o instalador (veja o [README principal](../README.md#instalar)
    Se o controle desconectar ou for desligado (segure HOME por 3 s no Bluetooth), o programa espera ele voltar.
 5. Teste num jogo ou em https://hardwaretester.com/gamepad (Chrome/Edge). O `joy.cpl` não mostra este controle, porque ele usa DirectInput/HID e o driver só fala XInput. No Gerenciador de Dispositivos, o driver aparece em **Dispositivos do sistema** como "ProconWin - controle de Xbox 360 virtual".
 
-## Esconder o Pro Controller original (ProconWinHide)
+## Esconder o Pro Controller original (ProconWinHide + ProconWinSvc)
 
-Sem isso, o Windows mostra dois controles: o Pro Controller de verdade e o controle de Xbox virtual. Jogos que leem os dois (DirectInput, SDL, GameInput) recebem cada botão em dobro.
+Sem isso, o Windows mostra dois controles: o Pro Controller de verdade e o controle de Xbox virtual. Jogos e a Steam recebem cada botão em dobro.
 
-O `ProconWinHide` é um filtro em **modo usuário** (UMDF2, igual ao controle virtual: sem modo de teste, com o Secure Boot ligado) que fica em cima do Pro Controller no Windows. O `instalar.ps1` instala ele junto. Funciona assim:
+São duas peças, as duas instaladas pelo `instalar.ps1`:
 
-- enquanto o ProconWin usa o controle, só o ProconWin consegue abrir o Pro Controller. Para os outros programas (jogos e Steam) ele não existe, e eles só veem o controle de Xbox;
-- quando o ProconWin fecha (ou trava), o filtro reinicia o Pro Controller no Windows. Ele "chega de novo" e todo mundo volta a enxergar, inclusive a Steam;
+- **ProconWinHide**: um filtro em **modo usuário** (UMDF2, igual ao controle virtual: sem modo de teste, com o Secure Boot ligado) em cima do Pro Controller. Quando o ProconWin pede, só o ProconWin consegue abrir o Pro Controller; para os outros programas (jogos, Steam) ele não existe, e eles só veem o controle de Xbox.
+- **ProconWinSvc**: um serviço do Windows que reinicia o Pro Controller na hora de esconder e na hora de mostrar. Reiniciar precisa de administrador, por isso é um serviço. Ao esconder, quem já estava com o controle aberto (a Steam, por exemplo) perde o acesso. Ao mostrar, o controle "chega" de novo e todo mundo volta a enxergar.
+
+Na prática:
+- abriu o ProconWin: o Pro Controller some (pisca uma vez, porque reinicia) e fica só o controle de Xbox, mesmo que ele já estivesse conectado antes;
+- fechou o ProconWin (ou ele travou): o Pro Controller volta em 1 ou 2 segundos, como se tivesse acabado de ser conectado;
 - dá para desligar na janela: **Esconder o controle original dos jogos**;
-- o Diagnóstico mostra a linha "Controle original: escondido dos jogos" quando está funcionando.
+- o Diagnóstico mostra a linha "Controle original" de cada controle. Se algo der errado, o serviço anota o que fez em `servico.log`, na pasta do ProconWin.
 
-No Gerenciador de Dispositivos, o controle aparece em **Dispositivos de Interface Humana** como "Pro Controller (ProconWin)".
+No Gerenciador de Dispositivos, o controle aparece em **Dispositivos de Interface Humana** como "Pro Controller (ProconWin)", e o serviço em `services.msc` como "ProconWin - esconder o Pro Controller".
 
-Se o Pro Controller parar de funcionar depois de instalar o filtro, rode como Administrador `powershell -ExecutionPolicy Bypass -File .\remover-filtro.ps1` (o controle volta para o driver do Windows) e mande o que aconteceu.
+Se o Pro Controller parar de funcionar depois de instalar o filtro, rode como Administrador `powershell -ExecutionPolicy Bypass -File .\remover-filtro.ps1` (o controle volta para o driver do Windows) e mande o `servico.log`.
 
 ## Remover
 
