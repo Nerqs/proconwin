@@ -410,6 +410,22 @@ StatusLine Describe(const EngineStatus& st) {
     return {u8"Pausado · " + st.steam_game + " (Steam)", kWarn};
   }
   if (!st.connected) return {u8"Esperando o controle", Rgb(150, 157, 170)};
+  if (st.pads.size() > 1) {
+    // Vários controles: um resumo curto de cada (jogador, nome, conexão).
+    std::string s = std::to_string(st.pads.size()) + u8" controles";
+    for (const PadStatus& p : st.pads) {
+      s += u8" · ";
+      if (p.player >= 0) s += "J" + std::to_string(p.player + 1) + " ";
+      s += p.pad_name == "Pro Controller" ? "Pro" : p.pad_name;
+      s += p.usb ? " (USB" : " (BT";
+      if (p.battery_known && (!p.usb || p.charging)) {
+        s += ", " + std::to_string(p.battery * 100 / 8) + "%";
+      }
+      s += ")";
+    }
+    if (st.pc_mode) s += u8" · modo computador";
+    return {s, kSuccess};
+  }
   std::string s = st.usb ? u8"Conectado · USB" : u8"Conectado · Bluetooth";
   if (!st.pad_name.empty() && st.pad_name != "Pro Controller") s += u8" · " + st.pad_name;
   if (st.battery_known && (!st.usb || st.charging)) {
