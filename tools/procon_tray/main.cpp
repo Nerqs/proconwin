@@ -40,8 +40,6 @@ enum MenuId : UINT {
   IdGyroStick,
   IdLayoutPosition,
   IdLayoutName,
-  IdSteamUsing,
-  IdSteamAuto,
   IdHomeLight,
   IdRumble,
   IdHideDevice,
@@ -71,7 +69,6 @@ HWND g_wnd = nullptr;
 UINT g_taskbar_created = 0;
 Engine g_engine;
 Settings g_cfg;
-SteamMode g_steam_base = SteamMode::Auto;  // modo quando "Estou usando a Steam" está desligado
 bool g_low_battery_warned = false;
 HINSTANCE g_inst = nullptr;
 std::vector<std::string> g_profiles;  // nomes mostrados no último menu
@@ -108,10 +105,6 @@ void SetAutostart(bool on) {
 std::wstring StatusText() {
   EngineStatus st = g_engine.GetStatus();
   if (!st.driver_error.empty()) return L"Driver do controle virtual não encontrado";
-  if (st.paused) {
-    if (st.steam_game.empty()) return L"Pausado: a Steam está com o controle";
-    return L"Pausado: " + Widen(st.steam_game) + L" (Steam)";
-  }
   if (!st.connected) return L"Esperando o controle";
   if (st.pads.size() > 1) {
     std::wstring s = std::to_wstring(st.pads.size()) + L" controles conectados";
@@ -226,8 +219,6 @@ void OpenWindow() {
   h.status_text = [] { return StatusText(); };
   h.autostart = [] { return AutostartEnabled(); };
   h.set_autostart = [](bool on) { SetAutostart(on); };
-  h.steam_base = [] { return g_steam_base; };
-  h.set_steam_base = [](SteamMode m) { g_steam_base = m; };
   h.recalibrate = [] { g_engine.RecalibrateGyro(); };
   h.open_folder = [] {
     CreateDirectoryW(ConfigDir().c_str(), nullptr);
@@ -330,12 +321,6 @@ void ShowMenu() {
   AppendMenuW(menu, MF_POPUP | (g_cfg.pc_mode ? MF_CHECKED : 0), reinterpret_cast<UINT_PTR>(pc),
               L"Modo computador (mouse e teclado)");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING | (g_cfg.steam == SteamMode::Always ? MF_CHECKED : 0), IdSteamUsing,
-              L"Estou usando a Steam");
-  AppendMenuW(menu,
-              MF_STRING | (g_steam_base == SteamMode::Auto ? MF_CHECKED : 0) |
-                  (g_cfg.steam == SteamMode::Always ? MF_GRAYED : 0),
-              IdSteamAuto, L"Pausar sozinho com jogos da Steam");
   AppendMenuW(menu, MF_STRING | (g_cfg.rumble ? MF_CHECKED : 0), IdRumble, L"Vibração");
   AppendMenuW(menu, MF_STRING | (g_cfg.home_light ? MF_CHECKED : 0), IdHomeLight,
               L"Luz do botão HOME");
@@ -396,13 +381,6 @@ void OnCommand(UINT id) {
     case IdOpenWindow:
       OpenWindow();
       return;
-    case IdSteamUsing:
-      g_cfg.steam = g_cfg.steam == SteamMode::Always ? g_steam_base : SteamMode::Always;
-      break;
-    case IdSteamAuto:
-      g_steam_base = g_steam_base == SteamMode::Auto ? SteamMode::Never : SteamMode::Auto;
-      if (g_cfg.steam != SteamMode::Always) g_cfg.steam = g_steam_base;
-      break;
     case IdHomeLight: g_cfg.home_light = !g_cfg.home_light; break;
     case IdRumble: g_cfg.rumble = !g_cfg.rumble; break;
     case IdHideDevice: g_cfg.hide_device = !g_cfg.hide_device; break;
@@ -436,8 +414,6 @@ void OnEngineEvent(const EventMsg& m) {
       break;
     case EngineEvent::Disconnected:
     case EngineEvent::PoweredOff:
-    case EngineEvent::Paused:
-    case EngineEvent::Resumed:
       Notify(Widen(m.text));
       break;
     case EngineEvent::DriverError:
@@ -549,7 +525,6 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmdline, int) {
 
   g_inst = inst;
   g_cfg = LoadSettings();
-  if (g_cfg.steam != SteamMode::Always) g_steam_base = g_cfg.steam;
 
   WNDCLASSW wc{};
   wc.lpfnWndProc = WndProc;

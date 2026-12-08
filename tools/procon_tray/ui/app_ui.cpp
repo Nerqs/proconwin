@@ -405,10 +405,6 @@ struct StatusLine {
 
 StatusLine Describe(const EngineStatus& st) {
   if (!st.driver_error.empty()) return {u8"Driver do controle virtual não encontrado", kDanger};
-  if (st.paused) {
-    if (st.steam_game.empty()) return {u8"Pausado · a Steam está com o controle", kWarn};
-    return {u8"Pausado · " + st.steam_game + " (Steam)", kWarn};
-  }
   if (!st.connected) return {u8"Esperando o controle", Rgb(150, 157, 170)};
   if (st.pads.size() > 1) {
     // Vários controles: um resumo curto de cada (jogador, nome, conexão).
@@ -646,7 +642,7 @@ void OptionsSection(UiModel& m, const Fonts& f) {
   }
   v = c.hide_device;
   if (OptionRow(f, "Esconder o controle original dos jogos",
-                u8"Os jogos só veem o controle de Xbox (sem botão em dobro). A Steam continua vendo.",
+                u8"Jogos e Steam só veem o controle de Xbox (sem botão em dobro).",
                 &v)) {
     c.hide_device = v;
     m.Apply(c);
@@ -669,20 +665,6 @@ void OptionsSection(UiModel& m, const Fonts& f) {
       m.Apply(c);
     }
     ImGui::Dummy(ImVec2(0, 4));
-  }
-  bool using_steam = c.steam == SteamMode::Always;
-  v = using_steam;
-  if (OptionRow(f, "Estou usando a Steam", u8"Pausa o ProconWin para o Steam Input usar o controle.",
-                &v)) {
-    c.steam = v ? SteamMode::Always : m.SteamBase();
-    m.Apply(c);
-  }
-  v = m.SteamBase() == SteamMode::Auto;
-  if (OptionRow(f, "Pausar sozinho com jogos da Steam", nullptr, &v, !using_steam)) {
-    SteamMode base = v ? SteamMode::Auto : SteamMode::Never;
-    m.SetSteamBase(base);
-    if (c.steam != SteamMode::Always) c.steam = base;
-    m.Apply(c);
   }
   v = m.Autostart();
   if (OptionRow(f, "Iniciar com o Windows", u8"Abre só na bandeja, ao lado do relógio.", &v)) {

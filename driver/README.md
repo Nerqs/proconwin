@@ -42,7 +42,7 @@ O jeito fácil é o instalador (veja o [README principal](../README.md#instalar)
    - botões: pela posição, pelo nome, ou do seu jeito no desenho;
    - perfil em uso (um por jogo, por exemplo);
    - modo computador (mouse e teclado) e a velocidade do mouse;
-   - "Estou usando a Steam" e "Pausar sozinho com jogos da Steam";
+   - esconder o controle original dos jogos;
    - vibração (liga e desliga);
    - luz do botão HOME;
    - iniciar com o Windows.
@@ -76,7 +76,7 @@ O jeito fácil é o instalador (veja o [README principal](../README.md#instalar)
    ```
    Opções: `--gyro mouse` (giroscópio move o mouse), `--gyro stick` (giroscópio soma no analógico direito), `--sens N` (sensibilidade), `--layout nome` (A da Nintendo = A do Xbox), `--luz-home off` (apaga a luz do botão HOME; a tecla **L** acende e apaga com o programa aberto), `--modo-pc` (começa no modo computador; a tecla **P** liga e desliga). As teclas **+** e **-** mudam a sensibilidade do giroscópio. A tecla **V** liga e desliga a vibração (ou `--sem-vibracao`).
 
-   **Steam:** com a Steam aberta você não precisa fechar mais nada. Quando um jogo aberto pela Steam está rodando, o `procon_virtual` pausa sozinho e deixa o Steam Input usar o controle, sem entrada dobrada. Quando o jogo fecha, ele volta. A tecla **S** liga o modo "Estou usando a Steam" (fica pausado o tempo todo, por exemplo no Big Picture). Também dá para escolher na linha de comando: `--steam auto` (padrão), `--steam sempre` ou `--steam nunca`.
+   **Steam:** a Steam enxerga o controle de Xbox, como qualquer jogo (o Steam Input funciona com ele, e o giroscópio no analógico também). Não precisa fechar a Steam.
 
    Se o controle desconectar ou for desligado (segure HOME por 3 s no Bluetooth), o programa espera ele voltar.
 5. Teste num jogo ou em https://hardwaretester.com/gamepad (Chrome/Edge). O `joy.cpl` não mostra este controle, porque ele usa DirectInput/HID e o driver só fala XInput. No Gerenciador de Dispositivos, o driver aparece em **Dispositivos do sistema** como "ProconWin - controle de Xbox 360 virtual".
@@ -87,8 +87,8 @@ Sem isso, o Windows mostra dois controles: o Pro Controller de verdade e o contr
 
 O `ProconWinHide` é um filtro em **modo usuário** (UMDF2, igual ao controle virtual: sem modo de teste, com o Secure Boot ligado) que fica em cima do Pro Controller no Windows. O `instalar.ps1` instala ele junto. Funciona assim:
 
-- enquanto o ProconWin usa o controle, só o ProconWin e a **Steam** conseguem abrir o Pro Controller. Para os outros programas ele não existe, e os jogos só veem o controle de Xbox;
-- quando o ProconWin pausa para a Steam (ou fecha), o Pro Controller volta a aparecer para todo mundo;
+- enquanto o ProconWin usa o controle, só o ProconWin consegue abrir o Pro Controller. Para os outros programas (jogos e Steam) ele não existe, e eles só veem o controle de Xbox;
+- quando o ProconWin fecha (ou trava), o filtro reinicia o Pro Controller no Windows. Ele "chega de novo" e todo mundo volta a enxergar, inclusive a Steam;
 - dá para desligar na janela: **Esconder o controle original dos jogos**;
 - o Diagnóstico mostra a linha "Controle original: escondido dos jogos" quando está funcionando.
 

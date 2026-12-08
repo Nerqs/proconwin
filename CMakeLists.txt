@@ -34,7 +34,6 @@ add_library(procon_logic STATIC
   core/src/mapping.cpp
   core/src/eightbitdo.cpp
   core/src/gyro.cpp
-  core/src/steam.cpp
   core/src/settings.cpp
   core/src/desktop.cpp
   core/src/update.cpp
@@ -69,7 +68,6 @@ if(PROCON_BUILD_TOOLS)
     add_library(procon_engine STATIC
       tools/engine/engine.cpp
       tools/engine/xusb_feeder.cpp
-      tools/engine/processes.cpp
       tools/engine/desktop_input.cpp
       tools/engine/device_hider.cpp
     )

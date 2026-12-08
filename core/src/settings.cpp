@@ -38,22 +38,13 @@ const char* GyroName(GyroMode m) {
   return "desligado";
 }
 
-const char* SteamName(SteamMode m) {
-  switch (m) {
-    case SteamMode::Auto: return "auto";
-    case SteamMode::Always: return "sempre";
-    case SteamMode::Never: return "nunca";
-  }
-  return "auto";
-}
-
 }  // namespace
 
 bool Settings::operator==(const Settings& o) const {
   return buttons == o.buttons && profile == o.profile && gyro == o.gyro &&
          mouse_pixels_per_degree == o.mouse_pixels_per_degree &&
          stick_full_speed_dps == o.stick_full_speed_dps && gyro_invert_x == o.gyro_invert_x &&
-         gyro_invert_y == o.gyro_invert_y && steam == o.steam && home_light == o.home_light && rumble == o.rumble &&
+         gyro_invert_y == o.gyro_invert_y && home_light == o.home_light && rumble == o.rumble &&
          check_updates == o.check_updates && hide_device == o.hide_device &&
          pc_mode == o.pc_mode && pc_buttons == o.pc_buttons &&
          pc_mouse_speed == o.pc_mouse_speed;
@@ -67,7 +58,6 @@ std::string SerializeSettings(const Settings& s) {
   o << "velocidade_analogico = " << s.stick_full_speed_dps << "\n";
   o << "inverter_x = " << (s.gyro_invert_x ? "sim" : "nao") << "\n";
   o << "inverter_y = " << (s.gyro_invert_y ? "sim" : "nao") << "\n";
-  o << "steam = " << SteamName(s.steam) << "\n";
   o << "luz_home = " << (s.home_light ? "sim" : "nao") << "\n";
   o << "vibracao = " << (s.rumble ? "sim" : "nao") << "\n";
   o << "avisar_atualizacoes = " << (s.check_updates ? "sim" : "nao") << "\n";
@@ -116,10 +106,6 @@ Settings ParseSettings(const std::string& text) {
       ParseBool(v, s.gyro_invert_x);
     } else if (key == "inverter_y") {
       ParseBool(v, s.gyro_invert_y);
-    } else if (key == "steam") {
-      if (v == "auto") s.steam = SteamMode::Auto;
-      else if (v == "sempre") s.steam = SteamMode::Always;
-      else if (v == "nunca") s.steam = SteamMode::Never;
     } else if (key == "luz_home") {
       ParseBool(v, s.home_light);
     } else if (key == "vibracao") {

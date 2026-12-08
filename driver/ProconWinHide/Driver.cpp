@@ -12,21 +12,21 @@
 // o driver do Windows embaixo. Quando o ProconWin manda
 // IOCTL_PROCONWIN_HIDE_CLAIM, o controle fica "escondido" até o ProconWin
 // fechar aquele handle:
-//  - abrir o controle: só o processo do ProconWin e a Steam conseguem; os
-//    outros recebem acesso negado, e para eles o Pro Controller não existe;
+//  - abrir o controle: só o processo do ProconWin consegue; os outros
+//    (jogos, Steam, DirectInput, GameInput...) recebem acesso negado, e para
+//    eles o Pro Controller não existe, só o controle de Xbox;
 //  - quem já estava com ele aberto (de antes do pedido): as leituras ficam
-//    paradas numa fila e as escritas são descartadas. Ao mostrar de novo, as
-//    leituras paradas seguem para o controle.
-// A Steam fica de fora de propósito: ela precisa do controle quando o
-// ProconWin pausa para um jogo da Steam, e ela não tenta abrir de novo um
-// controle que uma vez recusou.
+//    paradas numa fila e as escritas são descartadas.
+// Quando o ProconWin solta (fechou, travou ou desligou a opção), o filtro
+// reinicia o dispositivo no Windows. Assim o Pro Controller "chega de novo"
+// e os programas que foram recusados (a Steam, por exemplo) enxergam ele
+// outra vez; sem isso eles não tentam de novo e o controle parece morto.
 //
 // Veja driver/include/proconwin_hide.h.
 #include <windows.h>
 #include <wdf.h>
 
 #include <hidclass.h>
-#include <tlhelp32.h>
 
 #include "proconwin_hide.h"
 
@@ -41,8 +41,7 @@ struct DeviceContext {
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(DeviceContext, GetContext)
 
 struct FileContext {
-  ULONG pid;       // processo que abriu
-  bool trusted;    // a Steam: nunca é bloqueada
+  ULONG pid;  // processo que abriu
 };
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(FileContext, GetFileContext)
 
@@ -57,35 +56,12 @@ class Lock {
   DeviceContext* c_;
 };
 
-// Programas que sempre enxergam o controle (comparação sem maiúsculas).
-const wchar_t* const kTrustedExes[] = {L"steam.exe"};
-
-bool IsTrustedProcess(ULONG pid) {
-  if (pid == 0) return false;
-  // Nome do executável pela lista de processos: não precisa abrir o processo
-  // (o filtro roda como LOCAL SERVICE, sem acesso aos processos do usuário).
-  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snap == INVALID_HANDLE_VALUE) return false;
-  bool trusted = false;
-  PROCESSENTRY32W e{};
-  e.dwSize = sizeof(e);
-  for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e)) {
-    if (e.th32ProcessID != pid) continue;
-    for (const wchar_t* name : kTrustedExes) {
-      if (_wcsicmp(e.szExeFile, name) == 0) trusted = true;
-    }
-    break;
-  }
-  CloseHandle(snap);
-  return trusted;
-}
-
 // Escondido para este handle? (chamar com o lock)
 bool BlockedLocked(const DeviceContext* ctx, WDFFILEOBJECT file) {
   if (!ctx->owner_file || !file) return false;
   if (file == ctx->owner_file) return false;
   const FileContext* f = GetFileContext(file);
-  return !f->trusted && f->pid != ctx->owner_pid;
+  return f->pid != ctx->owner_pid;
 }
 
 VOID EvtForwardDone(WDFREQUEST req, WDFIOTARGET, PWDF_REQUEST_COMPLETION_PARAMS params,
@@ -102,7 +78,9 @@ void Forward(WDFDEVICE device, WDFREQUEST req) {
   }
 }
 
-// Mostra o controle de novo: as leituras paradas seguem para o controle.
+// Mostra o controle de novo. Os programas que estavam com ele aberto
+// recebem as leituras paradas, e o dispositivo reinicia no Windows para os
+// que foram recusados (eles só procuram de novo quando um controle chega).
 void Unhide(WDFDEVICE device) {
   DeviceContext* ctx = GetContext(device);
   {
@@ -112,6 +90,7 @@ void Unhide(WDFDEVICE device) {
   }
   WDFREQUEST req;
   while (NT_SUCCESS(WdfIoQueueRetrieveNextRequest(ctx->parked, &req))) Forward(device, req);
+  WdfDeviceSetFailed(device, WdfDeviceFailedAttemptRestart);
 }
 
 VOID EvtDeviceFileCreate(WDFDEVICE device, WDFREQUEST req, WDFFILEOBJECT file) {
@@ -124,15 +103,8 @@ VOID EvtDeviceFileCreate(WDFDEVICE device, WDFREQUEST req, WDFFILEOBJECT file) {
     hidden = ctx->owner_file != nullptr;
     owner_pid = ctx->owner_pid;
   }
-  // Só procura o nome do processo quando importa (escondido) ou para marcar
-  // a Steam desde já, caso o controle seja escondido depois.
-  const bool trusted = IsTrustedProcess(pid);
-  if (file) {
-    FileContext* f = GetFileContext(file);
-    f->pid = pid;
-    f->trusted = trusted;
-  }
-  if (hidden && pid != owner_pid && !trusted) {
+  if (file) GetFileContext(file)->pid = pid;
+  if (hidden && pid != owner_pid) {
     WdfRequestComplete(req, STATUS_ACCESS_DENIED);
     return;
   }

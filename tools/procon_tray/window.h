@@ -20,8 +20,6 @@ struct AppHooks {
   std::function<std::wstring()> status_text;
   std::function<bool()> autostart;
   std::function<void(bool)> set_autostart;
-  std::function<procon::SteamMode()> steam_base;  // modo sem "Estou usando a Steam"
-  std::function<void(procon::SteamMode)> set_steam_base;
   std::function<void()> recalibrate;
   std::function<void()> open_folder;
   std::function<void()> exit_app;
