@@ -9,3 +9,4 @@ driver/bin/
 
 # Saída do driver em modo usuário
 driver/ProconWinXusb/obj/
+driver/ProconWinHide/obj/

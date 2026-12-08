@@ -44,6 +44,7 @@ enum MenuId : UINT {
   IdSteamAuto,
   IdHomeLight,
   IdRumble,
+  IdHideDevice,
   IdRecalibrate,
   IdAutostart,
   IdOpenConfig,
@@ -338,6 +339,8 @@ void ShowMenu() {
   AppendMenuW(menu, MF_STRING | (g_cfg.rumble ? MF_CHECKED : 0), IdRumble, L"Vibração");
   AppendMenuW(menu, MF_STRING | (g_cfg.home_light ? MF_CHECKED : 0), IdHomeLight,
               L"Luz do botão HOME");
+  AppendMenuW(menu, MF_STRING | (g_cfg.hide_device ? MF_CHECKED : 0), IdHideDevice,
+              L"Esconder o controle original dos jogos");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING | (AutostartEnabled() ? MF_CHECKED : 0), IdAutostart,
               L"Iniciar com o Windows");
@@ -402,6 +405,7 @@ void OnCommand(UINT id) {
       break;
     case IdHomeLight: g_cfg.home_light = !g_cfg.home_light; break;
     case IdRumble: g_cfg.rumble = !g_cfg.rumble; break;
+    case IdHideDevice: g_cfg.hide_device = !g_cfg.hide_device; break;
     case IdRecalibrate:
       g_engine.RecalibrateGyro();
       return;

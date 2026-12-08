@@ -81,6 +81,21 @@ O jeito fácil é o instalador (veja o [README principal](../README.md#instalar)
    Se o controle desconectar ou for desligado (segure HOME por 3 s no Bluetooth), o programa espera ele voltar.
 5. Teste num jogo ou em https://hardwaretester.com/gamepad (Chrome/Edge). O `joy.cpl` não mostra este controle, porque ele usa DirectInput/HID e o driver só fala XInput. No Gerenciador de Dispositivos, o driver aparece em **Dispositivos do sistema** como "ProconWin - controle de Xbox 360 virtual".
 
+## Esconder o Pro Controller original (ProconWinHide)
+
+Sem isso, o Windows mostra dois controles: o Pro Controller de verdade e o controle de Xbox virtual. Jogos que leem os dois (DirectInput, SDL, GameInput) recebem cada botão em dobro.
+
+O `ProconWinHide` é um filtro em **modo usuário** (UMDF2, igual ao controle virtual: sem modo de teste, com o Secure Boot ligado) que fica em cima do Pro Controller no Windows. O `instalar.ps1` instala ele junto. Funciona assim:
+
+- enquanto o ProconWin usa o controle, só o ProconWin e a **Steam** conseguem abrir o Pro Controller. Para os outros programas ele não existe, e os jogos só veem o controle de Xbox;
+- quando o ProconWin pausa para a Steam (ou fecha), o Pro Controller volta a aparecer para todo mundo;
+- dá para desligar na janela: **Esconder o controle original dos jogos**;
+- o Diagnóstico mostra a linha "Controle original: escondido dos jogos" quando está funcionando.
+
+No Gerenciador de Dispositivos, o controle aparece em **Dispositivos de Interface Humana** como "Pro Controller (ProconWin)".
+
+Se o Pro Controller parar de funcionar depois de instalar o filtro, rode como Administrador `powershell -ExecutionPolicy Bypass -File .\remover-filtro.ps1` (o controle volta para o driver do Windows) e mande o que aconteceu.
+
 ## Remover
 
 ```powershell
@@ -93,6 +108,7 @@ Precisa do Visual Studio 2022 com o [WDK](https://learn.microsoft.com/windows-ha
 
 ```powershell
 msbuild driver\ProconWinXusb\ProconWinXusb.vcxproj /p:Configuration=Release /p:Platform=x64
+msbuild driver\ProconWinHide\ProconWinHide.vcxproj /p:Configuration=Release /p:Platform=x64
 ```
 
 O resultado fica em `driver\bin\xusb\Release\`. O catálogo (`.cat`) é gerado com `Inf2Cat /driver:<pasta> /os:10_X64`. A CI do GitHub faz tudo isso e publica o pacote pronto.

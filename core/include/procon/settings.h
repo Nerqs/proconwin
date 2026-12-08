@@ -30,6 +30,9 @@ struct Settings {
   bool home_light = true;
   bool rumble = true;  // vibração vinda dos jogos (e o aviso do modo computador)
   bool check_updates = true;  // o app procura versão nova no GitHub ao abrir
+  // Esconde o controle original dos jogos enquanto o ProconWin usa ele (só o
+  // controle de Xbox aparece). Precisa do filtro ProconWinHide instalado.
+  bool hide_device = true;
   // Modo computador: o controle vira mouse e teclado, e o controle de Xbox
   // virtual fica parado. É global (não muda com o perfil).
   bool pc_mode = false;

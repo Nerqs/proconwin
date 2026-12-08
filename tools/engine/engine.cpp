@@ -13,6 +13,7 @@
 #include <set>
 
 #include "desktop_input.h"
+#include "device_hider.h"
 #include "processes.h"
 #include "procon/desktop.h"
 #include "procon/gamepad.h"
@@ -71,12 +72,13 @@ std::string DiagnosticsText(const EngineStatus& st, const Settings& cfg) {
     std::snprintf(
         buf, sizeof(buf),
         "\n\n%s (%s) - jogador %d no XInput\n"
+        "Controle original: %s\n"
         "Relatórios lidos: %llu\n"
         "Entregues ao driver: %llu | recusados: %llu (último erro %lu)\n"
         "Botões do Xbox agora: %s | analógico esq.: %d, %d\n"
         "Botões do controle agora: 0x%06X",
         p.pad_name.empty() ? "controle" : p.pad_name.c_str(), p.usb ? "USB" : "Bluetooth",
-        p.player + 1, static_cast<unsigned long long>(p.reports),
+        p.player + 1, HideStateText(p.hide), static_cast<unsigned long long>(p.reports),
         static_cast<unsigned long long>(p.submits_ok),
         static_cast<unsigned long long>(p.submits_failed), p.last_error,
         XboxButtonsToString(p.xbox_buttons).c_str(), p.xbox_lx, p.xbox_ly,
@@ -134,6 +136,8 @@ void PadWorker::Run() {
   GyroCalibrator gyro_cal;
   GyroOutput gyro_out(GyroSettings{});
   XusbFeeder virt;
+  DeviceHider hider;
+  bool hide_applied = false;  // já pediu (ou soltou) conforme a opção
   bool driver_error_shown = false;
   auto next_driver_try = Clock::now();
 
@@ -196,6 +200,7 @@ void PadWorker::Run() {
       gyro_out.Reset();
       if (first || old.home_light != cfg.home_light) pad.SetHomeLight(cfg.home_light);
       if (old.pc_mode && !cfg.pc_mode) SendDesktopFrame(desk.Release());
+      if (old.hide_device != cfg.hide_device) hide_applied = false;
     }
 
     unsigned recal = engine_.recalibrate_gen_;
@@ -232,6 +237,21 @@ void PadWorker::Run() {
       }
       engine_.Emit(EngineEvent::Info, "O " + name + " agora é um controle de Xbox 360.");
       current_player = -1;
+    }
+
+    // Esconde (ou mostra) o controle original conforme a opção. Só depois do
+    // controle virtual abrir: sem ele, esconder deixaria o jogo sem controle.
+    if (!hide_applied) {
+      hide_applied = true;
+      HideState hs = HideState::Off;
+      if (cfg.hide_device) hs = hider.Claim(path_);
+      else hider.Release();
+      SetStatus([&](PadStatus& s) { s.hide = hs; });
+      if (hs == HideState::NotInstalled && !engine_.hide_warned_.exchange(true)) {
+        engine_.Emit(EngineEvent::Info,
+                     "O filtro que esconde o controle original não está instalado no " + name +
+                         "; alguns jogos podem ver dois controles. Reinstale o ProconWin.");
+      }
     }
 
     int got = pad.Poll(st, 100);
@@ -400,7 +420,9 @@ void PadWorker::Run() {
     submit(ToReport(xs));
   }
 
-  // Solta tudo: controle virtual some do XInput, vibração para.
+  // Solta tudo: o controle original volta a aparecer (para a Steam, por
+  // exemplo), o controle virtual some do XInput, a vibração para.
+  hider.Release();
   virt.Close();
   if (rumbling) pad.Rumble(0, 0);
   pad_.reset();

@@ -15,6 +15,7 @@
 #include <thread>
 #include <vector>
 
+#include "device_hider.h"
 #include "procon/settings.h"
 
 namespace procon {
@@ -29,6 +30,7 @@ struct PadStatus {
   bool charging = false;
   uint32_t buttons = 0;  // botões do Pro Controller apertados agora (bits Btn*)
   float lx = 0, ly = 0, rx = 0, ry = 0;  // analógicos agora (-1 a 1, Y para cima)
+  HideState hide = HideState::Off;  // controle original escondido dos jogos?
 
   // Diagnóstico (para descobrir onde a entrada para).
   uint64_t reports = 0;         // relatórios do controle lidos
@@ -94,6 +96,7 @@ class Engine {
   std::atomic<bool> stop_{false};
   std::atomic<unsigned> recalibrate_gen_{0};
   std::atomic<unsigned> settings_version_{0};
+  std::atomic<bool> hide_warned_{false};  // avisou que o filtro não está instalado
   mutable std::mutex mu_;
   Settings settings_;
   EngineStatus status_;               // campos globais (Steam, driver, modo computador)
