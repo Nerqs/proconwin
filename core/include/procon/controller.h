@@ -30,6 +30,8 @@ class Controller {
 
   // Procura e abre o primeiro Pro Controller. Retorna false se não achar.
   bool Open(std::string& error);
+  // Abre um Pro Controller específico (caminho do hidapi).
+  bool OpenPath(const std::string& path, bool usb, std::string& error);
   void Close();
 
   bool IsUsb() const { return usb_; }

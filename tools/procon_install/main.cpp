@@ -6,8 +6,9 @@
 //
 // Retorna 0 se deu certo, 3010 se deu certo mas precisa reiniciar o PC.
 //
-// O "install" cria o dispositivo raiz Root\ProconWinXusb (se ainda não
-// existir) e instala o driver nele, como o devcon faz. Normalmente ele é
+// O "install" cria os dispositivos raiz Root\ProconWinXusb que faltarem (um
+// por controle virtual, kVirtualPads no total, para vários controles ao mesmo
+// tempo) e instala o driver neles, como o devcon faz. Normalmente ele é
 // chamado pelo driver\instalar.ps1, que antes assina o pacote.
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -25,6 +26,8 @@
 namespace {
 
 constexpr wchar_t kHardwareId[] = L"Root\\ProconWinXusb";
+// Controles virtuais (jogadores) ao mesmo tempo. O XInput vai até 4.
+constexpr int kVirtualPads = 4;
 
 void PrintLastError(const char* what) {
   DWORD e = GetLastError();
@@ -71,12 +74,13 @@ int Install(const std::wstring& inf_arg) {
     return 1;
   }
 
-  // Só cria o dispositivo raiz se ele ainda não existir.
+  // Cria só os dispositivos raiz que faltam.
   HDEVINFO all = SetupDiGetClassDevsW(&class_guid, nullptr, nullptr, 0);
-  bool exists = all != INVALID_HANDLE_VALUE && !FindDevices(all).empty();
+  int existing = all != INVALID_HANDLE_VALUE ? static_cast<int>(FindDevices(all).size()) : 0;
   if (all != INVALID_HANDLE_VALUE) SetupDiDestroyDeviceInfoList(all);
 
-  if (!exists) {
+  int created = 0;
+  for (int i = existing; i < kVirtualPads; ++i) {
     HDEVINFO set = SetupDiCreateDeviceInfoList(&class_guid, nullptr);
     if (set == INVALID_HANDLE_VALUE) {
       PrintLastError("SetupDiCreateDeviceInfoList");
@@ -96,10 +100,9 @@ int Install(const std::wstring& inf_arg) {
     if (!ok) PrintLastError("Criar o dispositivo raiz");
     SetupDiDestroyDeviceInfoList(set);
     if (!ok) return 1;
-    std::printf("Dispositivo raiz criado.\n");
-  } else {
-    std::printf("Dispositivo raiz já existe, atualizando o driver.\n");
+    ++created;
   }
+  std::printf("Controles virtuais: %d (%d novo(s)).\n", existing + created, created);
 
   BOOL reboot = FALSE;
   if (!UpdateDriverForPlugAndPlayDevicesW(nullptr, kHardwareId, inf, INSTALLFLAG_FORCE, &reboot)) {

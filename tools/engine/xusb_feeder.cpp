@@ -8,26 +8,28 @@ namespace {
 
 const GUID kFeedInterface = PROCONWIN_FEED_INTERFACE_GUID_INIT;
 
-// Caminho do primeiro dispositivo com a interface do nosso driver.
-std::wstring FindDevicePath() {
+// Caminhos de todos os dispositivos com a interface do nosso driver. O
+// instalador cria vários (um por controle virtual: jogador 1 a 4).
+std::vector<std::wstring> FindDevicePaths() {
+  std::vector<std::wstring> paths;
   HDEVINFO set = SetupDiGetClassDevsW(&kFeedInterface, nullptr, nullptr,
                                       DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
-  if (set == INVALID_HANDLE_VALUE) return {};
-  std::wstring path;
+  if (set == INVALID_HANDLE_VALUE) return paths;
   SP_DEVICE_INTERFACE_DATA iface{};
   iface.cbSize = sizeof(iface);
-  if (SetupDiEnumDeviceInterfaces(set, nullptr, &kFeedInterface, 0, &iface)) {
+  for (DWORD i = 0; SetupDiEnumDeviceInterfaces(set, nullptr, &kFeedInterface, i, &iface); ++i) {
     DWORD needed = 0;
     SetupDiGetDeviceInterfaceDetailW(set, &iface, nullptr, 0, &needed, nullptr);
+    if (!needed) continue;
     std::vector<BYTE> buf(needed);
     auto* detail = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(buf.data());
     detail->cbSize = sizeof(*detail);
-    if (needed && SetupDiGetDeviceInterfaceDetailW(set, &iface, detail, needed, nullptr, nullptr)) {
-      path = detail->DevicePath;
+    if (SetupDiGetDeviceInterfaceDetailW(set, &iface, detail, needed, nullptr, nullptr)) {
+      paths.emplace_back(detail->DevicePath);
     }
   }
   SetupDiDestroyDeviceInfoList(set);
-  return path;
+  return paths;
 }
 
 // DeviceIoControl síncrono num handle aberto com FILE_FLAG_OVERLAPPED.
@@ -51,34 +53,50 @@ bool Ioctl(HANDLE h, DWORD code, const void* in, DWORD in_len, void* out, DWORD 
 
 XusbFeeder::~XusbFeeder() { Close(); }
 
-bool XusbFeeder::Open(std::string& error) {
+bool XusbFeeder::Open(std::string& error, bool* all_busy) {
   Close();
+  if (all_busy) *all_busy = false;
   large_ = 0;
   small_ = 0;
   player_ = -1;
-  std::wstring path = FindDevicePath();
-  if (path.empty()) {
+  std::vector<std::wstring> paths = FindDevicePaths();
+  if (paths.empty()) {
     error = "Não encontrei o driver ProconWinXusb. Instale com driver\\instalar.ps1 "
             "(veja driver/README.md).";
     return false;
   }
-  device_ = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE,
-                        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                        FILE_FLAG_OVERLAPPED, nullptr);
-  if (device_ == INVALID_HANDLE_VALUE) {
-    error = "Não consegui abrir o driver (erro " + std::to_string(GetLastError()) + ").";
+  // Pega o primeiro controle virtual livre (os outros já têm dono).
+  int busy = 0;
+  DWORD last_err = 0;
+  for (const auto& path : paths) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_OVERLAPPED, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+      last_err = GetLastError();
+      continue;
+    }
+    if (Ioctl(h, IOCTL_PROCONWIN_REGISTER, nullptr, 0, nullptr, 0)) {
+      device_ = h;
+      stop_event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+      thread_ = std::thread([this] { FeedbackLoop(); });
+      return true;
+    }
+    last_err = GetLastError();
+    if (last_err == ERROR_BUSY) ++busy;
+    CloseHandle(h);
+  }
+  if (busy == static_cast<int>(paths.size())) {
+    if (all_busy) *all_busy = true;
+    error = paths.size() == 1
+                ? "Este PC só tem 1 controle virtual instalado. Atualize o ProconWin "
+                  "(rode o instalador de novo) para usar vários controles ao mesmo tempo."
+                : "Os " + std::to_string(paths.size()) +
+                      " controles virtuais já estão em uso (máximo de jogadores).";
     return false;
   }
-  if (!Ioctl(device_, IOCTL_PROCONWIN_REGISTER, nullptr, 0, nullptr, 0)) {
-    DWORD e = GetLastError();
-    error = e == ERROR_BUSY ? "Outro procon_virtual já está usando o controle virtual."
-                            : "O driver recusou a conexão (erro " + std::to_string(e) + ").";
-    Close();
-    return false;
-  }
-  stop_event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-  thread_ = std::thread([this] { FeedbackLoop(); });
-  return true;
+  error = "O driver recusou a conexão (erro " + std::to_string(last_err) + ").";
+  return false;
 }
 
 void XusbFeeder::Close() {

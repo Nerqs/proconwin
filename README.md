@@ -17,6 +17,7 @@ Um controle de cada vez: o próximo só começa quando o anterior está 100%.
 ## O que o ProconWin faz
 
 - Controle de Xbox 360 virtual (driver em modo usuário, UMDF2): funciona em qualquer jogo com XInput
+- Vários controles ao mesmo tempo (até 4): cada um vira um controle de Xbox separado, com o LED do jogador certo
 - Botões pela posição (padrão) ou pelo nome, editor de botões clicando no desenho do controle, e perfis por jogo
 - Giroscópio como mouse ou como analógico direito, com sensibilidade de 1 a 10
 - Modo computador: analógico direito = mouse, ZL/ZR = cliques, outros botões = teclas (liga segurando Captura 1 s)

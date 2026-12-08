@@ -17,13 +17,6 @@ namespace {
 constexpr size_t kOutLenUsb = 64;
 constexpr size_t kOutLenBt = 49;
 
-std::string WideToUtf8(const wchar_t* w) {
-  std::string s;
-  if (!w) return s;
-  for (; *w; ++w) s += (*w < 128) ? static_cast<char>(*w) : '?';
-  return s;
-}
-
 using Clock = std::chrono::steady_clock;
 
 }  // namespace
@@ -36,18 +29,23 @@ bool Controller::Open(std::string& error) {
     error = "Nenhum Pro Controller encontrado. Conecte pelo cabo USB ou emparelhe pelo Bluetooth.";
     return false;
   }
-  path_ = list->path;
+  std::string path = list->path;
 #if defined(HID_API_VERSION) && HID_API_VERSION >= HID_API_MAKE_VERSION(0, 13, 0)
-  usb_ = list->bus_type == HID_API_BUS_USB;
+  bool usb = list->bus_type == HID_API_BUS_USB;
 #else
-  usb_ = list->interface_number >= 0;
+  bool usb = list->interface_number >= 0;
 #endif
-  std::string product = WideToUtf8(list->product_string);
   hid_free_enumeration(list);
+  return OpenPath(path, usb, error);
+}
 
+bool Controller::OpenPath(const std::string& path, bool usb, std::string& error) {
+  Close();
+  path_ = path;
+  usb_ = usb;
   dev_ = hid_open_path(path_.c_str());
   if (!dev_) {
-    error = "Achei o controle (" + product + "), mas não consegui abrir. "
+    error = "Achei o Pro Controller, mas não consegui abrir. "
             "Feche a Steam ou outros programas que estejam usando o controle e tente de novo.";
     return false;
   }
