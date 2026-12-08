@@ -107,6 +107,36 @@ class PadWorker {
  private:
   void Run();
 
+  // Jogador deste controle. Usa o que o XInput deu (pelo LED do controle
+  // virtual); se o XInput não disser nada em 1 s, ou der o mesmo jogador a
+  // dois controles, pega o menor jogador livre. Assim cada controle acende
+  // um LED diferente.
+  int ResolvePlayer(int xinput_player, bool timed_out) {
+    std::lock_guard<std::mutex> l(engine_.mu_);
+    bool used[kMaxPads] = {};
+    for (const auto& kv : engine_.pad_status_) {
+      if (kv.first != id_ && kv.second.player >= 0 && kv.second.player < kMaxPads) {
+        used[kv.second.player] = true;
+      }
+    }
+    PadStatus& me = engine_.pad_status_[id_];
+    int p = -1;
+    if (xinput_player >= 0 && xinput_player < kMaxPads && !used[xinput_player]) {
+      p = xinput_player;
+    } else if (me.player >= 0 && me.player < kMaxPads && !used[me.player]) {
+      p = me.player;  // mantém o que já tinha
+    } else if (xinput_player >= 0 || timed_out) {
+      for (int i = 0; i < kMaxPads; ++i) {
+        if (!used[i]) {
+          p = i;
+          break;
+        }
+      }
+    }
+    me.player = p;
+    return p;
+  }
+
   template <typename Fn>
   void SetStatus(Fn&& fn) {
     std::lock_guard<std::mutex> l(engine_.mu_);
@@ -142,6 +172,7 @@ void PadWorker::Run() {
   auto last_rumble = Clock::now();
   bool rumbling = false;
   int current_player = -1;
+  auto virt_opened = Clock::now();
   bool home_held = false;
   auto home_since = Clock::now();
   bool capture_held = false;
@@ -172,7 +203,6 @@ void PadWorker::Run() {
   auto submit = [&](const ProconwinReport& r) {
     bool ok = virt.Submit(r);
     unsigned long err = ok ? 0 : GetLastError();
-    int player = virt.Player();
     SetStatus([&](PadStatus& s) {
       ++s.reports;
       if (ok) ++s.submits_ok;
@@ -183,7 +213,6 @@ void PadWorker::Run() {
       s.xbox_buttons = r.buttons;
       s.xbox_lx = r.lx;
       s.xbox_ly = r.ly;
-      s.player = player;
     });
   };
 
@@ -237,6 +266,7 @@ void PadWorker::Run() {
       }
       engine_.Emit(EngineEvent::Info, "O " + name + " agora é um controle de Xbox 360.");
       current_player = -1;
+      virt_opened = Clock::now();
     }
 
     int got = pad.Poll(st, 100);
@@ -260,11 +290,10 @@ void PadWorker::Run() {
     }
 
     // LED do jogador que o XInput atribuiu ao controle virtual.
-    int player = virt.Player();
+    int player = ResolvePlayer(virt.Player(), now - virt_opened > std::chrono::seconds(1));
     if (player >= 0 && player != current_player) {
       pad.SetPlayer(player);
       current_player = player;
-      SetStatus([&](PadStatus& s) { s.player = player; });
     }
 
     // O controle responde, mas não manda mais o relatório completo (0x30):

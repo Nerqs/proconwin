@@ -124,7 +124,7 @@ if(PROCON_BUILD_TOOLS)
     # Serviço do Windows (SYSTEM) que esconde e mostra o Pro Controller.
     add_executable(procon_service tools/procon_service/main.cpp)
     target_include_directories(procon_service PRIVATE driver/include)
-    target_link_libraries(procon_service PRIVATE cfgmgr32 advapi32)
+    target_link_libraries(procon_service PRIVATE cfgmgr32 advapi32 setupapi newdev)
     if(NOT MSVC)
       target_link_options(procon_service PRIVATE -municode)
     endif()

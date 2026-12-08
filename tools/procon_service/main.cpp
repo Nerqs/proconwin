@@ -19,6 +19,8 @@
 #include <windows.h>
 
 #include <cfgmgr32.h>
+#include <newdev.h>
+#include <setupapi.h>
 #include <initguid.h>  // antes do devpkey.h: define as chaves DEVPKEY_*
 #include <devpkey.h>
 #include <sddl.h>
@@ -171,6 +173,51 @@ bool Restart(DEVINST dn) {
   return true;
 }
 
+// Coloca o filtro num Pro Controller que ainda está com o driver genérico do
+// Windows. Acontece com todo controle conectado (ou emparelhado) pela
+// primeira vez depois da instalação: o Windows prefere o driver dele, que é
+// assinado pela Microsoft, ao nosso (assinado pelo certificado local). Só o
+// instalador aplicava o filtro, e só nos controles conectados na hora.
+bool ApplyFilter(const std::wstring& id) {
+  std::wstring inf = ExeDir() + L"\\driver-ocultar\\ProconWinHide.inf";
+  if (GetFileAttributesW(inf.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    Log("  filtro: %s não existe", Narrow(inf).c_str());
+    return false;
+  }
+  HDEVINFO set = SetupDiCreateDeviceInfoList(nullptr, nullptr);
+  if (set == INVALID_HANDLE_VALUE) return false;
+  bool ok = false;
+  SP_DEVINFO_DATA dev{};
+  dev.cbSize = sizeof(dev);
+  if (SetupDiOpenDeviceInfoW(set, id.c_str(), nullptr, 0, &dev)) {
+    // Só o nosso INF na lista de drivers.
+    SP_DEVINSTALL_PARAMS_W params{};
+    params.cbSize = sizeof(params);
+    SetupDiGetDeviceInstallParamsW(set, &dev, &params);
+    params.Flags |= DI_ENUMSINGLEINF;
+    params.FlagsEx |= DI_FLAGSEX_ALLOWEXCLUDEDDRVS;
+    wcsncpy_s(params.DriverPath, inf.c_str(), _TRUNCATE);
+    SetupDiSetDeviceInstallParamsW(set, &dev, &params);
+    if (SetupDiBuildDriverInfoList(set, &dev, SPDIT_COMPATDRIVER)) {
+      SP_DRVINFO_DATA_W drv{};
+      drv.cbSize = sizeof(drv);
+      if (SetupDiEnumDriverInfoW(set, &dev, SPDIT_COMPATDRIVER, 0, &drv)) {
+        BOOL reboot = FALSE;
+        ok = DiInstallDevice(nullptr, set, &dev, &drv, 0, &reboot) != FALSE;
+        if (!ok) Log("  filtro: DiInstallDevice falhou (%lu)", GetLastError());
+      } else {
+        Log("  filtro: o INF não serve para este controle (%lu)", GetLastError());
+      }
+    } else {
+      Log("  filtro: lista de drivers falhou (%lu)", GetLastError());
+    }
+  } else {
+    Log("  filtro: controle não encontrado (%lu)", GetLastError());
+  }
+  SetupDiDestroyDeviceInfoList(set);
+  return ok;
+}
+
 // Mostra de novo um controle escondido (se ele estiver conectado, reinicia).
 void Show(const std::wstring& id) {
   DEVINST dn;
@@ -251,7 +298,19 @@ std::string HandleRequest(DWORD pid, const std::string& line) {
     if (!InstanceIdFromInterface(path, id) || !Locate(id, dn, false)) {
       return "ERR controle não encontrado";
     }
-    if (!HasOurFilter(dn)) return "NOFILTER";
+    if (!HasOurFilter(dn)) {
+      Log("Colocando o filtro em %s", Narrow(id).c_str());
+      // Reinstalar o driver reinicia o controle; espera ele voltar.
+      if (!ApplyFilter(id) || !Locate(id, dn, false) || !HasOurFilter(dn)) return "NOFILTER";
+      for (int i = 0; i < 30; ++i) {
+        ULONG status = 0, problem = 0;
+        if (CM_Get_DevNode_Status(&status, &problem, dn, 0) == CR_SUCCESS &&
+            (status & DN_STARTED)) {
+          break;
+        }
+        Sleep(100);
+      }
+    }
     Owner& o = g_owners[pid];
     if (!o.process) {
       o.process = OpenTrustedClient(pid);

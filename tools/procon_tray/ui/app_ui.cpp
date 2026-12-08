@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "imgui.h"
 #include "../labels.h"
@@ -275,7 +276,7 @@ int PadHitTest(const PadXf& t, ImVec2 m) {
   return -1;
 }
 
-void DrawPad(ImDrawList* dl, const PadXf& t, const Fonts& f, const EngineStatus& st,
+void DrawPad(ImDrawList* dl, const PadXf& t, const Fonts& f, const PadStatus& st,
              const std::array<bool, kSources>& changed, int hover) {
   const float s = t.s;
   auto pressed = [&](Source src) { return st.connected && (st.buttons & SourceBit(src)); };
@@ -407,18 +408,8 @@ StatusLine Describe(const EngineStatus& st) {
   if (!st.driver_error.empty()) return {u8"Driver do controle virtual não encontrado", kDanger};
   if (!st.connected) return {u8"Esperando o controle", Rgb(150, 157, 170)};
   if (st.pads.size() > 1) {
-    // Vários controles: um resumo curto de cada (jogador, nome, conexão).
-    std::string s = std::to_string(st.pads.size()) + u8" controles";
-    for (const PadStatus& p : st.pads) {
-      s += u8" · ";
-      if (p.player >= 0) s += "J" + std::to_string(p.player + 1) + " ";
-      s += p.pad_name == "Pro Controller" ? "Pro" : p.pad_name;
-      s += p.usb ? " (USB" : " (BT";
-      if (p.battery_known && (!p.usb || p.charging)) {
-        s += ", " + std::to_string(p.battery * 100 / 8) + "%";
-      }
-      s += ")";
-    }
+    // Os detalhes de cada um ficam embaixo de cada desenho.
+    std::string s = std::to_string(st.pads.size()) + u8" controles conectados";
     if (st.pc_mode) s += u8" · modo computador";
     return {s, kSuccess};
   }
@@ -468,16 +459,42 @@ void ButtonsCard(UiModel& m, const Fonts& f, float scale, ImVec2 size) {
   int v = Segmented("view", views, 2, g.pc_view ? 1 : 0, avail);
   g.pc_view = v == 1;
 
-  // Área do desenho.
+  // Área do desenho. Com vários controles, um desenho para cada (lado a
+  // lado; com 3 ou 4, em duas linhas), cada um com o jogador embaixo. O mapa
+  // de botões é o mesmo para todos, então clicar em qualquer um edita ele.
   float hint_h = ImGui::GetTextLineHeightWithSpacing() * 3 + ImGui::GetFrameHeightWithSpacing();
   ImVec2 area(avail, std::max(S(160, scale), ImGui::GetContentRegionAvail().y - hint_h));
   ImVec2 p = ImGui::GetCursorScreenPos();
   ImGui::InvisibleButton("##pad", area);
   bool area_hovered = ImGui::IsItemHovered();
-  float sc = std::min(area.x / kPadW, area.y / kPadH);
-  PadXf t{ImVec2(p.x + (area.x - kPadW * sc) / 2, p.y + (area.y - kPadH * sc) / 2), sc};
 
-  g.hover = area_hovered ? PadHitTest(t, ImGui::GetIO().MousePos) : -1;
+  std::vector<PadStatus> pads = st.pads;
+  if (pads.empty()) pads.push_back(st);  // desconectado: um desenho parado
+  const bool multi = pads.size() > 1;
+  const int n = static_cast<int>(pads.size());
+  const int cols = n <= 2 ? n : 2;
+  const int rows = (n + cols - 1) / cols;
+  const float label_h = multi ? ImGui::GetTextLineHeightWithSpacing() : 0.0f;
+  const float cell_w = area.x / cols, cell_h = area.y / rows;
+  const float gap = multi ? S(8, scale) : 0.0f;
+  const float sc = std::min((cell_w - gap) / kPadW, (cell_h - label_h - gap) / kPadH);
+
+  std::array<bool, kSources> changed{};
+  ButtonMap def = DefaultPositionalMap();
+  PcMap pdef = DefaultPcMap();
+  for (int i = 0; i < kSources; ++i) {
+    changed[i] = g.pc_view ? c.pc_buttons[i] != pdef[i] : c.buttons[i] != def[i];
+  }
+
+  std::vector<PadXf> xfs;
+  g.hover = -1;
+  for (int k = 0; k < n; ++k) {
+    ImVec2 cell(p.x + (k % cols) * cell_w, p.y + (k / cols) * cell_h);
+    float body_h = kPadH * sc + label_h;
+    PadXf t{ImVec2(cell.x + (cell_w - kPadW * sc) / 2, cell.y + (cell_h - body_h) / 2), sc};
+    xfs.push_back(t);
+    if (area_hovered && g.hover < 0) g.hover = PadHitTest(t, ImGui::GetIO().MousePos);
+  }
   if (g.hover >= 0) {
     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -486,13 +503,25 @@ void ButtonsCard(UiModel& m, const Fonts& f, float scale, ImVec2 size) {
     }
   }
 
-  std::array<bool, kSources> changed{};
-  ButtonMap def = DefaultPositionalMap();
-  PcMap pdef = DefaultPcMap();
-  for (int i = 0; i < kSources; ++i) {
-    changed[i] = g.pc_view ? c.pc_buttons[i] != pdef[i] : c.buttons[i] != def[i];
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  for (int k = 0; k < n; ++k) {
+    const PadXf& t = xfs[k];
+    DrawPad(dl, t, f, pads[k], changed, g.hover >= 0 ? g.hover : g.picking);
+    if (!multi) continue;
+    // Embaixo: "Jogador 2 · Pro Controller · Bluetooth · 60%".
+    const PadStatus& ps = pads[k];
+    std::string label = ps.player >= 0 ? "Jogador " + std::to_string(ps.player + 1) : "Jogador ?";
+    label += u8" · " + (ps.pad_name.empty() ? std::string("Controle") : ps.pad_name);
+    label += ps.usb ? u8" · USB" : u8" · Bluetooth";
+    if (ps.battery_known && (!ps.usb || ps.charging)) {
+      label += u8" · " + std::to_string(ps.battery * 100 / 8) + "%";
+      if (ps.charging) label += " (carregando)";
+    }
+    ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+    float cx = t.o.x + kPadW * sc / 2;
+    dl->AddText(ImVec2(cx - ts.x / 2, t.o.y + kPadH * sc + S(2, scale)),
+                ImGui::GetColorU32(kMuted), label.c_str());
   }
-  DrawPad(ImGui::GetWindowDrawList(), t, f, st, changed, g.hover >= 0 ? g.hover : g.picking);
 
   // Escolher a função do botão clicado.
   ImGui::SetNextWindowSizeConstraints(ImVec2(S(220, scale), 0), ImVec2(S(320, scale), S(420, scale)));

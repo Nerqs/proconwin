@@ -45,8 +45,9 @@ class ProControllerPad : public Gamepad {
     return c_->SendRumble(side, side);
   }
 
+  // Como no Switch: jogador 1 = 1 luz, jogador 2 = 2 luzes, e assim por diante.
   void SetPlayer(int player) override {
-    c_->SetPlayerLights(static_cast<uint8_t>(1u << (player % 4)));
+    c_->SetPlayerLights(static_cast<uint8_t>((1u << (player % 4 + 1)) - 1));
   }
   void SetHomeLight(bool on) override { c_->SetHomeLight(on); }
   bool CanPowerOff() const override { return !c_->IsUsb(); }
