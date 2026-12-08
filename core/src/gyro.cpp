@@ -87,7 +87,13 @@ void GyroOutput::AddSample(const std::array<float, 3>& g, float dt) {
 
   // Girar o controle para a direita dá rotação negativa no eixo vertical,
   // então o sinal é invertido para que direita = positivo.
-  float x = -g[static_cast<size_t>(s.yaw_axis)];
+  // Tombar para a direita dá rotação positiva no eixo X do controle (o SDL
+  // usa -X como roll, com positivo = tombar para a esquerda).
+  float yaw = -g[static_cast<size_t>(s.yaw_axis)];
+  float roll = g[static_cast<size_t>(s.roll_axis)];
+  float x = s.horizontal == GyroHorizontal::Yaw    ? yaw
+            : s.horizontal == GyroHorizontal::Roll ? roll
+                                                   : yaw + roll;
   float y = -g[static_cast<size_t>(s.pitch_axis)];
   if (s.invert_x) x = -x;
   if (s.invert_y) y = -y;

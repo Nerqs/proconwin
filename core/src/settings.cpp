@@ -38,12 +38,22 @@ const char* GyroName(GyroMode m) {
   return "desligado";
 }
 
+const char* HorizontalName(GyroHorizontal h) {
+  switch (h) {
+    case GyroHorizontal::Yaw: return "girar";
+    case GyroHorizontal::Roll: return "tombar";
+    case GyroHorizontal::Both: return "ambos";
+  }
+  return "ambos";
+}
+
 }  // namespace
 
 bool Settings::operator==(const Settings& o) const {
   return buttons == o.buttons && profile == o.profile && gyro == o.gyro &&
          mouse_pixels_per_degree == o.mouse_pixels_per_degree &&
-         stick_full_speed_dps == o.stick_full_speed_dps && gyro_invert_x == o.gyro_invert_x &&
+         stick_full_speed_dps == o.stick_full_speed_dps &&
+         gyro_horizontal == o.gyro_horizontal && gyro_invert_x == o.gyro_invert_x &&
          gyro_invert_y == o.gyro_invert_y && home_light == o.home_light && rumble == o.rumble &&
          check_updates == o.check_updates && hide_device == o.hide_device &&
          pc_mode == o.pc_mode && pc_buttons == o.pc_buttons &&
@@ -56,6 +66,7 @@ std::string SerializeSettings(const Settings& s) {
   o << "giroscopio = " << GyroName(s.gyro) << "\n";
   o << "sensibilidade_mouse = " << s.mouse_pixels_per_degree << "\n";
   o << "velocidade_analogico = " << s.stick_full_speed_dps << "\n";
+  o << "giroscopio_horizontal = " << HorizontalName(s.gyro_horizontal) << "\n";
   o << "inverter_x = " << (s.gyro_invert_x ? "sim" : "nao") << "\n";
   o << "inverter_y = " << (s.gyro_invert_y ? "sim" : "nao") << "\n";
   o << "luz_home = " << (s.home_light ? "sim" : "nao") << "\n";
@@ -102,6 +113,10 @@ Settings ParseSettings(const std::string& text) {
       ParsePositive(v, 0.1f, 1000.0f, s.mouse_pixels_per_degree);
     } else if (key == "velocidade_analogico") {
       ParsePositive(v, 10.0f, 5000.0f, s.stick_full_speed_dps);
+    } else if (key == "giroscopio_horizontal") {
+      if (v == "girar") s.gyro_horizontal = GyroHorizontal::Yaw;
+      else if (v == "tombar") s.gyro_horizontal = GyroHorizontal::Roll;
+      else if (v == "ambos") s.gyro_horizontal = GyroHorizontal::Both;
     } else if (key == "inverter_x") {
       ParseBool(v, s.gyro_invert_x);
     } else if (key == "inverter_y") {
@@ -142,6 +157,7 @@ void ApplyProfile(const Settings& p, Settings& c) {
   c.gyro = p.gyro;
   c.mouse_pixels_per_degree = p.mouse_pixels_per_degree;
   c.stick_full_speed_dps = p.stick_full_speed_dps;
+  c.gyro_horizontal = p.gyro_horizontal;
   c.gyro_invert_x = p.gyro_invert_x;
   c.gyro_invert_y = p.gyro_invert_y;
 }
@@ -191,6 +207,7 @@ GyroSettings ToGyroSettings(const Settings& s) {
   g.mode = s.gyro;
   g.mouse_pixels_per_degree = s.mouse_pixels_per_degree;
   g.stick_full_speed_dps = s.stick_full_speed_dps;
+  g.horizontal = s.gyro_horizontal;
   g.invert_x = s.gyro_invert_x;
   g.invert_y = s.gyro_invert_y;
   return g;

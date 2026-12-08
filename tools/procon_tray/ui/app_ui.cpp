@@ -623,7 +623,22 @@ void GyroSection(UiModel& m, const Fonts& f) {
     else c.mouse_pixels_per_degree = MouseSensForLevel(nl);
     m.Apply(c);
   }
+  ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+  ImGui::TextUnformatted("Esquerda e direita");
+  ImGui::PopStyleColor();
+  static const char* horiz[] = {"Girar", "Tombar", "Os dois"};
+  int hs = c.gyro_horizontal == GyroHorizontal::Yaw    ? 0
+           : c.gyro_horizontal == GyroHorizontal::Roll ? 1
+                                                       : 2;
+  int nh = Segmented("gyroh", horiz, 3, hs, ImGui::GetContentRegionAvail().x);
+  if (nh != hs) {
+    c.gyro_horizontal = nh == 0   ? GyroHorizontal::Yaw
+                        : nh == 1 ? GyroHorizontal::Roll
+                                  : GyroHorizontal::Both;
+    m.Apply(c);
+  }
   ImGui::EndDisabled();
+  ImGui::Dummy(ImVec2(0, 4));
   if (ImGui::Button("Recalibrar (deixe o controle parado)")) m.Recalibrate();
 }
 

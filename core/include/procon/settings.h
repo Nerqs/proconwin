@@ -23,6 +23,8 @@ struct Settings {
   // Sensibilidade do giroscópio (padrão = nível 5, veja GyroLevel*).
   float mouse_pixels_per_degree = 30.0f;
   float stick_full_speed_dps = 110.0f;
+  // Eixo horizontal do giroscópio: girar, tombar ou os dois (padrão).
+  GyroHorizontal gyro_horizontal = GyroHorizontal::Both;
   bool gyro_invert_x = false;
   bool gyro_invert_y = false;
   bool home_light = true;

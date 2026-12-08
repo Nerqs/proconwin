@@ -133,6 +133,24 @@ static void TestGyroStick() {
   // Movimento lento passa da zona morta do jogo.
   for (int i = 0; i < 50; ++i) out.AddSample({0, 0, -10.0f}, dt);
   CHECK(out.StickX() > 0.15f);
+
+  // Tombar para a direita (X positivo) também move para a direita no padrão
+  // "os dois"; no modo "girar" é ignorado, no modo "tombar" girar é ignorado.
+  out.Reset();
+  for (int i = 0; i < 50; ++i) out.AddSample({360.0f, 0, 0}, dt);
+  CHECK(Near(out.StickX(), 1.0f) && Near(out.StickY(), 0));
+  s.horizontal = GyroHorizontal::Yaw;
+  out.SetSettings(s);
+  out.Reset();
+  for (int i = 0; i < 50; ++i) out.AddSample({360.0f, 0, 0}, dt);
+  CHECK(Near(out.StickX(), 0));
+  s.horizontal = GyroHorizontal::Roll;
+  out.SetSettings(s);
+  out.Reset();
+  for (int i = 0; i < 50; ++i) out.AddSample({0, 0, -360.0f}, dt);
+  CHECK(Near(out.StickX(), 0));
+  for (int i = 0; i < 50; ++i) out.AddSample({-360.0f, 0, 0}, dt);
+  CHECK(Near(out.StickX(), -1.0f));
 }
 
 static void TestSettings() {
@@ -148,6 +166,7 @@ static void TestSettings() {
   s.mouse_pixels_per_degree = 12.5f;
   s.stick_full_speed_dps = 500;
   s.gyro_invert_y = true;
+  s.gyro_horizontal = GyroHorizontal::Roll;
   s.home_light = false;
   s.rumble = false;
   s.hide_device = false;
@@ -210,6 +229,9 @@ static void TestSettings() {
 
   GyroSettings g = ToGyroSettings(s);
   CHECK(g.mode == GyroMode::RightStick && g.stick_full_speed_dps == 500 && g.invert_y);
+  CHECK(g.horizontal == GyroHorizontal::Roll);
+  CHECK(def.gyro_horizontal == GyroHorizontal::Both);
+  CHECK(ParseSettings("giroscopio_horizontal = girar").gyro_horizontal == GyroHorizontal::Yaw);
 }
 
 static void TestDesktop() {
