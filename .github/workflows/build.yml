@@ -64,6 +64,8 @@ jobs:
           msbuild-architecture: x64
       - name: Compilar o driver
         run: msbuild driver\ProconWinXusb\ProconWinXusb.vcxproj /m /p:Configuration=Release /p:Platform=x64
+      - name: Compilar o filtro que esconde o Pro Controller
+        run: msbuild driver\ProconWinHide\ProconWinHide.vcxproj /m /p:Configuration=Release /p:Platform=x64
       - name: Compilar as ferramentas
         run: |
           cmake -S . -B build
@@ -82,8 +84,16 @@ jobs:
           $inf2cat = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter Inf2Cat.exe | Where-Object FullName -match '\\x86\\' | Sort-Object FullName -Descending | Select-Object -First 1
           & $inf2cat.FullName /driver:pacote\driver /os:10_X64 /verbose
           if ($LASTEXITCODE -ne 0) { throw "inf2cat falhou" }
+          # Filtro que esconde o Pro Controller original (pacote separado).
+          New-Item -ItemType Directory -Force pacote\driver-ocultar | Out-Null
+          $hout = 'driver\bin\hide\Release'
+          $hinf = Get-ChildItem -Recurse $hout -Filter ProconWinHide.inf | Sort-Object { $_.FullName.Length } -Descending | Select-Object -First 1
+          $hdll = Get-ChildItem -Recurse $hout -Filter ProconWinHide.dll | Select-Object -First 1
+          Copy-Item $hinf.FullName, $hdll.FullName pacote\driver-ocultar
+          & $inf2cat.FullName /driver:pacote\driver-ocultar /os:10_X64 /verbose
+          if ($LASTEXITCODE -ne 0) { throw "inf2cat do filtro falhou" }
           Copy-Item build\Release\procon_proto.exe, build\Release\procon_virtual.exe, build\Release\procon_tray.exe, build\Release\procon_install.exe pacote\
-          Copy-Item driver\instalar.ps1, driver\desinstalar.ps1 pacote\
+          Copy-Item driver\instalar.ps1, driver\desinstalar.ps1, driver\remover-filtro.ps1 pacote\
           Copy-Item driver\README.md pacote\LEIA-ME.md
           Copy-Item third_party\licenses -Recurse pacote\licencas
           Copy-Item LICENSE pacote\LICENSE.txt

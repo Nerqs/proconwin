@@ -20,6 +20,7 @@ Um controle de cada vez: o próximo só começa quando o anterior está 100%.
 - Botões pela posição (padrão) ou pelo nome, editor de botões clicando no desenho do controle, e perfis por jogo
 - Giroscópio como mouse ou como analógico direito, com sensibilidade de 1 a 10
 - Modo computador: analógico direito = mouse, ZL/ZR = cliques, outros botões = teclas (liga segurando Captura 1 s)
+- Esconde o Pro Controller original dos jogos (só o controle de Xbox aparece, sem botão em dobro); a Steam continua vendo ele
 - Pausa sozinho quando um jogo da Steam abre (o Steam Input assume), ou pelo botão "Estou usando a Steam"
 - Reconexão automática, bateria, luz do HOME, vibração liga/desliga, segurar HOME 3 s desliga o controle
 - Avisa quando sai uma versão nova e atualiza com um clique

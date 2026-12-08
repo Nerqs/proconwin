@@ -57,6 +57,7 @@ if(PROCON_BUILD_TOOLS)
       tools/engine/xusb_feeder.cpp
       tools/engine/processes.cpp
       tools/engine/desktop_input.cpp
+      tools/engine/device_hider.cpp
     )
     target_include_directories(procon_engine PUBLIC tools/engine driver/include)
     target_link_libraries(procon_engine PUBLIC procon_device setupapi user32)

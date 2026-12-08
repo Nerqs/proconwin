@@ -1,4 +1,6 @@
-﻿# Remove o driver do controle virtual (ProconWinXusb) e o certificado local.
+﻿# Remove o driver do controle virtual (ProconWinXusb), o filtro que esconde o
+# Pro Controller (ProconWinHide; o controle volta para o driver do Windows) e
+# o certificado local.
 #
 # Rode na pasta do pacote, num PowerShell como Administrador:
 #   powershell -ExecutionPolicy Bypass -File .\desinstalar.ps1
@@ -19,11 +21,12 @@ Write-Host '1/3 Removendo o dispositivo...'
 & $installer uninstall
 
 Write-Host '2/3 Removendo o pacote do driver...'
-# Acha o oemNN.inf que o Windows criou para o ProconWinXusb.inf.
+# Acha os oemNN.inf que o Windows criou para o ProconWinXusb.inf e o
+# ProconWinHide.inf. O /uninstall devolve o Pro Controller ao driver do Windows.
 $current = $null
 foreach ($line in (pnputil /enum-drivers)) {
   if ($line -match '^\s*[^:]+:\s+(oem\d+\.inf)\s*$') { $current = $Matches[1] }
-  elseif ($current -and $line -match 'proconwinxusb\.inf') {
+  elseif ($current -and $line -match 'proconwin(xusb|hide)\.inf') {
     pnputil /delete-driver $current /uninstall /force | Out-Host
     $current = $null
   }

@@ -39,6 +39,10 @@ class Gamepad {
   // true se o controle manda relatórios o tempo todo e ficar mudo quer dizer
   // que algo mudou o modo dele (então o motor configura de novo).
   virtual bool NeedsWatchdog() const { return false; }
+
+  // Caminho do dispositivo HID aberto (o do hidapi). O motor usa para pedir
+  // ao filtro ProconWinHide que esconda o controle dos jogos.
+  virtual std::string HidPath() const = 0;
 };
 
 // Procura um controle suportado e abre. Tenta o Pro Controller primeiro.

@@ -628,6 +628,13 @@ void OptionsSection(UiModel& m, const Fonts& f) {
     c.home_light = v;
     m.Apply(c);
   }
+  v = c.hide_device;
+  if (OptionRow(f, "Esconder o controle original dos jogos",
+                u8"Os jogos só veem o controle de Xbox (sem botão em dobro). A Steam continua vendo.",
+                &v)) {
+    c.hide_device = v;
+    m.Apply(c);
+  }
   v = c.pc_mode;
   if (OptionRow(f, "Modo computador",
                 u8"Mouse e teclado. Também liga e desliga segurando Captura 1 s.", &v)) {

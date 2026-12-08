@@ -2,6 +2,7 @@
 //
 // Uso (em um terminal como Administrador):
 //   procon_install install <caminho\para\ProconWinXusb.inf>
+//   procon_install install-hide <caminho\para\ProconWinHide.inf>
 //   procon_install uninstall
 //
 // Retorna 0 se deu certo, 3010 se deu certo mas precisa reiniciar o PC.
@@ -9,6 +10,10 @@
 // O "install" cria o dispositivo raiz Root\ProconWinXusb (se ainda não
 // existir) e instala o driver nele, como o devcon faz. Normalmente ele é
 // chamado pelo driver\instalar.ps1, que antes assina o pacote.
+//
+// O "install-hide" instala o filtro que esconde o Pro Controller dos jogos:
+// guarda o pacote no Windows (para controles conectados depois) e já aplica
+// nos Pro Controllers conectados agora.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -114,6 +119,53 @@ int Install(const std::wstring& inf_arg) {
   return reboot ? 3010 : 0;
 }
 
+// IDs da coleção HID do Pro Controller (iguais aos do ProconWinHide.inf).
+const wchar_t* const kProControllerIds[] = {
+    L"HID\\VID_057E&PID_2009",
+    L"HID\\{00001124-0000-1000-8000-00805f9b34fb}_VID&0002057e_PID&2009",
+};
+
+int InstallHide(const std::wstring& inf_arg) {
+  wchar_t inf[MAX_PATH];
+  if (!GetFullPathNameW(inf_arg.c_str(), MAX_PATH, inf, nullptr) ||
+      GetFileAttributesW(inf) == INVALID_FILE_ATTRIBUTES) {
+    std::fwprintf(stderr, L"Arquivo não encontrado: %ls\n", inf_arg.c_str());
+    return 1;
+  }
+
+  // Coloca o pacote no repositório de drivers do Windows. Assim um Pro
+  // Controller conectado (ou emparelhado) depois já recebe o filtro.
+  BOOL reboot = FALSE;
+  if (!DiInstallDriverW(nullptr, inf, 0, &reboot)) {
+    DWORD e = GetLastError();
+    // ERROR_NO_MORE_ITEMS: guardou, mas nenhum controle conectado agora.
+    if (e != ERROR_NO_MORE_ITEMS) {
+      PrintLastError("Guardar o filtro");
+      std::fprintf(stderr,
+                   "Confira se o pacote foi assinado e o certificado local importado "
+                   "(rode o instalar.ps1).\n");
+      return 1;
+    }
+  }
+
+  // Controles conectados agora: aplica mesmo que o Windows ache o driver
+  // genérico tão bom quanto.
+  int applied = 0;
+  for (const wchar_t* id : kProControllerIds) {
+    BOOL r = FALSE;
+    if (UpdateDriverForPlugAndPlayDevicesW(nullptr, id, inf, INSTALLFLAG_FORCE, &r)) {
+      ++applied;
+      if (r) reboot = TRUE;
+    } else if (GetLastError() != ERROR_NO_SUCH_DEVINST) {
+      PrintLastError("Aplicar o filtro no controle conectado");
+    }
+  }
+  std::printf("Filtro do Pro Controller instalado.%s%s\n",
+              applied ? " Já vale para o controle conectado agora." : "",
+              reboot ? " Reinicie o computador para concluir." : "");
+  return reboot ? 3010 : 0;
+}
+
 int Uninstall() {
   HDEVINFO set = SetupDiGetClassDevsW(nullptr, nullptr, nullptr, DIGCF_ALLCLASSES);
   if (set == INVALID_HANDLE_VALUE) {
@@ -141,8 +193,10 @@ int wmain(int argc, wchar_t** argv) {
     return 1;
   }
   if (argc == 3 && _wcsicmp(argv[1], L"install") == 0) return Install(argv[2]);
+  if (argc == 3 && _wcsicmp(argv[1], L"install-hide") == 0) return InstallHide(argv[2]);
   if (argc == 2 && _wcsicmp(argv[1], L"uninstall") == 0) return Uninstall();
   std::fprintf(stderr,
-               "Uso:\n  procon_install install <ProconWinXusb.inf>\n  procon_install uninstall\n");
+               "Uso:\n  procon_install install <ProconWinXusb.inf>\n"
+               "  procon_install install-hide <ProconWinHide.inf>\n  procon_install uninstall\n");
   return 1;
 }

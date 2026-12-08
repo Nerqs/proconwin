@@ -1,0 +1,80 @@
+;
+; ProconWinHide.inf: filtro do ProconWin em cima do Pro Controller (UMDF2,
+; modo usuario). Enquanto o ProconWin usa o controle, os jogos so enxergam o
+; controle de Xbox virtual. Nao precisa de modo de teste nem de Secure Boot
+; desligado.
+;
+; Substitui o driver generico do Windows para controles HID (input.inf,
+; "Controlador de jogo compativel com HID"), que nao tem servico nenhum
+; (dispositivo "raw"). Aqui e igual, so que com o nosso filtro por cima.
+; Para voltar ao driver do Windows: desinstalar.ps1 (pnputil /delete-driver).
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %ManufacturerName%
+CatalogFile = ProconWinHide.cat
+DriverVer   =
+PnpLockdown = 1
+
+[Manufacturer]
+%ManufacturerName% = Standard,NT$ARCH$.10.0...17134
+
+; Colecao HID do Pro Controller (Switch 1): pelo cabo USB e pelo Bluetooth.
+[Standard.NT$ARCH$.10.0...17134]
+%DeviceName% = ProconWinHide_Install, HID\VID_057E&PID_2009
+%DeviceName% = ProconWinHide_Install, HID\{00001124-0000-1000-8000-00805f9b34fb}_VID&0002057e_PID&2009
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+ProconWinHide.dll = 1
+
+[DestinationDirs]
+UMDriverCopy = 13
+
+[UMDriverCopy]
+ProconWinHide.dll
+
+[ProconWinHide_Install.NT]
+CopyFiles = UMDriverCopy
+
+[ProconWinHide_Install.NT.hw]
+AddReg = ProconWinHide_AddReg
+
+; Carrega o redirecionador do UMDF (WUDFRd, ja vem no Windows) como filtro
+; de cima deste controle.
+; 0x00010008 = FLG_ADDREG_TYPE_MULTI_SZ | FLG_ADDREG_APPEND
+[ProconWinHide_AddReg]
+HKR,,"UpperFilters",0x00010008,"WUDFRd"
+
+[ProconWinHide_Install.NT.Services]
+; Sem driver de funcao, como o input.inf faz com controles de jogo.
+AddService = ,0x00000002
+
+[ProconWinHide_Install.NT.Wdf]
+UmdfService      = ProconWinHide, ProconWinHide_UmdfService
+UmdfServiceOrder = ProconWinHide
+; Programas que rodam no kernel (Raw Input do Windows, por exemplo) tambem
+; abrem controles HID; sem isto eles seriam recusados sempre.
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+UmdfFileObjectPolicy       = AllowNullAndUnknownFileObjects
+; O driver HID do Windows (hidclass) usa o FsContext dos handles; o
+; redirecionador nao pode usar o mesmo campo.
+UmdfFsContextUsePolicy     = CannotUseFsContexts
+; HidD_GetPreparsedData e outros pedidos HID usam METHOD_NEITHER.
+UmdfMethodNeitherAction    = Copy
+; Processo proprio: se o filtro der problema, nao derruba o controle virtual.
+UmdfHostProcessSharing     = ProcessSharingDisabled
+
+[ProconWinHide_UmdfService]
+UmdfLibraryVersion = $UMDFVERSION$
+ServiceBinary      = %13%\ProconWinHide.dll
+
+[Strings]
+ManufacturerName = "ProconWin"
+DiskName         = "ProconWin"
+DeviceName       = "Pro Controller (ProconWin)"

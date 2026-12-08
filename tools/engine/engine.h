@@ -11,6 +11,7 @@
 #include <string>
 #include <thread>
 
+#include "device_hider.h"
 #include "procon/settings.h"
 
 namespace procon {
@@ -28,6 +29,7 @@ struct EngineStatus {
   bool pc_mode = false;  // modo computador ligado (mouse e teclado)
   std::string steam_game;  // jogo que causou a pausa (se houver)
   std::string driver_error;  // vazio se o driver está ok
+  HideState hide = HideState::Off;  // controle original escondido dos jogos?
 
   // Diagnóstico (para descobrir onde a entrada para).
   uint64_t reports = 0;         // relatórios do Pro Controller lidos

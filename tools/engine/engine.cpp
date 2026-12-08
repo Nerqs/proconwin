@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "desktop_input.h"
+#include "device_hider.h"
 #include "processes.h"
 #include "procon/desktop.h"
 #include "procon/gamepad.h"
@@ -57,6 +58,7 @@ std::string DiagnosticsText(const EngineStatus& st, const Settings& cfg) {
       "Controle: %s %s (%s)\n"
       "Driver: %s\n"
       "Pausado pela Steam: %s | modo computador: %s\n"
+      "Controle original: %s\n"
       "Relatórios lidos: %llu\n"
       "Entregues ao driver: %llu | recusados: %llu (último erro %lu)\n"
       "Jogador no XInput: %d\n"
@@ -66,7 +68,8 @@ std::string DiagnosticsText(const EngineStatus& st, const Settings& cfg) {
       st.pad_name.empty() ? "controle" : st.pad_name.c_str(),
       st.connected ? "conectado" : "desconectado", st.usb ? "USB" : "Bluetooth",
       st.driver_error.empty() ? "ok" : st.driver_error.c_str(), st.paused ? "sim" : "não",
-      st.pc_mode ? "ligado" : "desligado", static_cast<unsigned long long>(st.reports),
+      st.pc_mode ? "ligado" : "desligado", HideStateText(st.hide),
+      static_cast<unsigned long long>(st.reports),
       static_cast<unsigned long long>(st.submits_ok),
       static_cast<unsigned long long>(st.submits_failed), st.last_error, st.player + 1,
       XboxButtonsToString(st.xbox_buttons).c_str(), st.xbox_lx, st.xbox_ly,
@@ -126,6 +129,9 @@ void Engine::Run() {
 
   std::unique_ptr<Gamepad> pad;
   XusbFeeder virt;
+  DeviceHider hider;
+  bool hide_applied = false;  // já pediu (ou soltou) conforme a opção
+  bool hide_warned = false;   // avisou uma vez que o filtro não está instalado
   bool steam_game = false;
   std::string steam_game_name;
   bool paused = false;
@@ -174,8 +180,27 @@ void Engine::Run() {
     });
   };
 
+  // Esconde (ou mostra) o controle original conforme a opção. Só depois do
+  // controle virtual abrir: sem ele, esconder deixaria o jogo sem controle.
+  auto apply_hide = [&]() {
+    hide_applied = true;
+    HideState hs = HideState::Off;
+    if (pad && cfg.hide_device) hs = hider.Claim(pad->HidPath());
+    else hider.Release();
+    set_status([&](EngineStatus& s) { s.hide = hs; });
+    if (hs == HideState::NotInstalled && !hide_warned) {
+      hide_warned = true;
+      Emit(EngineEvent::Info,
+           "O filtro que esconde o controle original não está instalado neste controle; "
+           "alguns jogos podem ver dois controles. Reinstale o ProconWin.");
+    }
+  };
+
   // Fecha o controle virtual e solta o Pro Controller.
   auto release = [&]() {
+    // Primeiro mostra o controle original de novo (para a Steam, por exemplo).
+    hider.Release();
+    hide_applied = false;
     virt.Close();
     if (pad) {
       if (rumbling) pad->Rumble(0, 0);
@@ -191,6 +216,7 @@ void Engine::Run() {
     set_status([](EngineStatus& s) {
       s.connected = false;
       s.buttons = 0;
+      s.hide = HideState::Off;
     });
   };
 
@@ -208,6 +234,7 @@ void Engine::Run() {
       if (pad && old.home_light != cfg.home_light) pad->SetHomeLight(cfg.home_light);
       if (old.steam != cfg.steam) next_steam_check = now;
       if (old.pc_mode && !cfg.pc_mode) SendDesktopFrame(desk.Release());
+      if (old.hide_device != cfg.hide_device) hide_applied = false;
       bool pc = cfg.pc_mode;
       set_status([&](EngineStatus& s) { s.pc_mode = pc; });
     }
@@ -300,6 +327,8 @@ void Engine::Run() {
       set_status([](EngineStatus& s) { s.driver_error.clear(); });
       Emit(EngineEvent::Info, "O " + pad->Name() + " agora é um controle de Xbox 360.");
     }
+
+    if (!hide_applied) apply_hide();
 
     int got = pad->Poll(st, 100);
     if (got < 0) {

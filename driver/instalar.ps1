@@ -10,7 +10,8 @@
 #  3. Assina o pacote do driver com ele.
 #  4. Apaga a chave privada do certificado. Assim ninguém (nem um programa
 #     malicioso) consegue usar esse certificado para assinar outra coisa.
-#  5. Instala o driver.
+#  5. Instala o driver e o filtro que esconde o Pro Controller original dos
+#     jogos (ProconWinHide, também em modo usuário).
 #
 # Isso só funciona porque o driver roda em modo usuário (UMDF). Um driver de
 # kernel continuaria exigindo a assinatura da Microsoft.
@@ -21,6 +22,11 @@ $driverDir = Join-Path $here 'driver'
 $inf = Join-Path $driverDir 'ProconWinXusb.inf'
 $cat = Join-Path $driverDir 'ProconWinXusb.cat'
 $dll = Join-Path $driverDir 'ProconWinXusb.dll'
+$hideDir = Join-Path $here 'driver-ocultar'
+$hideInf = Join-Path $hideDir 'ProconWinHide.inf'
+$hideCat = Join-Path $hideDir 'ProconWinHide.cat'
+$hideDll = Join-Path $hideDir 'ProconWinHide.dll'
+$hasHide = (Test-Path $hideInf) -and (Test-Path $hideCat) -and (Test-Path $hideDll)
 $installer = Join-Path $here 'procon_install.exe'
 $subject = 'CN=ProconWin (certificado local deste PC)'
 
@@ -59,7 +65,9 @@ try {
   Remove-Item $cer
 
   Write-Host '3/5 Assinando o driver...'
-  foreach ($f in @($dll, $cat)) {
+  $toSign = @($dll, $cat)
+  if ($hasHide) { $toSign += @($hideDll, $hideCat) }
+  foreach ($f in $toSign) {
     $sig = Set-AuthenticodeSignature -FilePath $f -Certificate $cert -HashAlgorithm SHA256
     if ($sig.Status -ne 'Valid') {
       throw "A assinatura de $f falhou: $($sig.StatusMessage)"
@@ -77,6 +85,18 @@ $code = $LASTEXITCODE
 if ($code -ne 0 -and $code -ne 3010) {
   Write-Host 'A instalação falhou. Mande a mensagem acima.' -ForegroundColor Red
   exit 1
+}
+
+if ($hasHide) {
+  Write-Host 'Instalando o filtro que esconde o Pro Controller original dos jogos...'
+  & $installer install-hide $hideInf
+  $hideCode = $LASTEXITCODE
+  if ($hideCode -eq 3010) { $code = 3010 }
+  elseif ($hideCode -ne 0) {
+    # Não é fatal: sem o filtro, tudo funciona como antes (os jogos só veem os
+    # dois controles).
+    Write-Host 'O filtro não foi instalado; o controle virtual funciona mesmo assim.' -ForegroundColor Yellow
+  }
 }
 
 Write-Host ''

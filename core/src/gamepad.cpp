@@ -46,6 +46,7 @@ class ProControllerPad : public Gamepad {
   bool CanPowerOff() const override { return !c_->IsUsb(); }
   bool PowerOff() override { return c_->PowerOff(); }
   bool NeedsWatchdog() const override { return true; }
+  std::string HidPath() const override { return c_->Path(); }
 
  private:
   std::unique_ptr<Controller> c_;
@@ -62,6 +63,7 @@ class EightBitDoPad : public Gamepad {
 
   std::string Name() const override { return "8BitDo Ultimate 2"; }
   bool IsUsb() const override { return false; }
+  std::string HidPath() const override { return path_; }
 
   bool Initialize(std::string& error) override {
     // Espera o primeiro relatório: pelo tamanho dá para saber se o firmware
