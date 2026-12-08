@@ -199,9 +199,9 @@ bool ApplyFilter(const std::wstring& id) {
     wcsncpy_s(params.DriverPath, inf.c_str(), _TRUNCATE);
     SetupDiSetDeviceInstallParamsW(set, &dev, &params);
     if (SetupDiBuildDriverInfoList(set, &dev, SPDIT_COMPATDRIVER)) {
-      SP_DRVINFO_DATA_W drv{};
+      SP_DRVINFO_DATA drv{};  // DiInstallDevice só aceita o tipo genérico
       drv.cbSize = sizeof(drv);
-      if (SetupDiEnumDriverInfoW(set, &dev, SPDIT_COMPATDRIVER, 0, &drv)) {
+      if (SetupDiEnumDriverInfo(set, &dev, SPDIT_COMPATDRIVER, 0, &drv)) {
         BOOL reboot = FALSE;
         ok = DiInstallDevice(nullptr, set, &dev, &drv, 0, &reboot) != FALSE;
         if (!ok) Log("  filtro: DiInstallDevice falhou (%lu)", GetLastError());
