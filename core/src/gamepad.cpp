@@ -2,6 +2,8 @@
 
 #include <hidapi.h>
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstring>
 
@@ -22,6 +24,10 @@ class ProControllerPad : public Gamepad {
 
   std::string Name() const override { return "Pro Controller"; }
   bool IsUsb() const override { return c_->IsUsb(); }
+  std::string Path() const override { return c_->Path(); }
+  std::string Id() const override {
+    return c_->Info().mac.empty() ? c_->Path() : "pro:" + c_->Info().mac;
+  }
   bool Initialize(std::string& error) override { return c_->Initialize(error); }
 
   int Poll(InputState& out, int timeout_ms) override {
@@ -62,6 +68,7 @@ class EightBitDoPad : public Gamepad {
 
   std::string Name() const override { return "8BitDo Ultimate 2"; }
   bool IsUsb() const override { return false; }
+  std::string Path() const override { return path_; }
 
   bool Initialize(std::string& error) override {
     // Espera o primeiro relatório: pelo tamanho dá para saber se o firmware
@@ -147,49 +154,107 @@ bool IsBluetooth(const hid_device_info* d) {
 #endif
 }
 
-// Só pelo Bluetooth: pelo receptor 2.4G o 8BitDo já é um controle de Xbox, e
-// abrir ele aqui faria aparecer um controle a mais.
-std::unique_ptr<Gamepad> Open8BitDo(std::string& error) {
-  hid_device_info* list = hid_enumerate(kVendor8BitDo, kProduct8BitDoUltimate2);
-  const hid_device_info* pick = nullptr;
-  for (const hid_device_info* d = list; d; d = d->next) {
-    if (!IsBluetooth(d)) continue;
-    // Prefere a coleção de controle (página 1, uso 5 = gamepad, 4 = joystick).
-    bool gamepad = d->usage_page == 0x01 && (d->usage == 0x05 || d->usage == 0x04);
-    if (!pick || gamepad) pick = d;
-    if (gamepad) break;
+bool IsUsbBus(const hid_device_info* d) {
+#if defined(HID_API_VERSION) && HID_API_VERSION >= HID_API_MAKE_VERSION(0, 13, 0)
+  return d->bus_type == HID_API_BUS_USB;
+#else
+  return d->interface_number >= 0;
+#endif
+}
+
+// Prefere a coleção de controle (página 1, uso 5 = gamepad, 4 = joystick).
+bool IsGamepadCollection(const hid_device_info* d) {
+  return d->usage_page == 0x01 && (d->usage == 0x05 || d->usage == 0x04);
+}
+
+// Chave do controle físico no hidapi: o Windows dá um caminho para cada
+// coleção HID do mesmo controle, então o caminho sozinho não serve para
+// juntar as coleções. Usa o número de série (endereço Bluetooth) quando o
+// Windows informa; senão tira do caminho a parte que muda entre coleções
+// ("&col01" e o último trecho do ID da instância).
+std::string PhysicalKey(const hid_device_info* d) {
+  std::string s;
+  if (d->serial_number && *d->serial_number) {
+    for (const wchar_t* w = d->serial_number; *w; ++w) s += static_cast<char>(*w & 0x7F);
+    return "sn:" + s;
   }
-  if (!pick) {
-    hid_free_enumeration(list);
-    return nullptr;
+  s = d->path;
+  for (auto& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  size_t col = s.find("&col");
+  if (col != std::string::npos) s.erase(col, 6);
+  // \\?\hid#<hardware id>#<instância>#{guid}: corta o último "&..." da instância.
+  size_t a = s.find('#');
+  size_t b = a == std::string::npos ? a : s.find('#', a + 1);
+  size_t c = b == std::string::npos ? b : s.find('#', b + 1);
+  if (c != std::string::npos) {
+    size_t amp = s.rfind('&', c);
+    if (amp != std::string::npos && amp > b) s.erase(amp, c - amp);
   }
-  std::string path = pick->path;
-  hid_device* dev = hid_open_path(pick->path);
-  hid_free_enumeration(list);
-  if (!dev) {
-    error = "achei o 8BitDo, mas não consegui abrir. Feche programas que estejam usando o controle";
-    return nullptr;
-  }
-  return std::make_unique<EightBitDoPad>(dev, path);
+  return s;
 }
 
 }  // namespace
 
+std::vector<std::unique_ptr<Gamepad>> OpenNewGamepads(const std::set<std::string>& in_use,
+                                                      std::string& error) {
+  std::vector<std::unique_ptr<Gamepad>> out;
+  bool found_any = false;
+
+  // Pro Controllers: cada caminho é um controle.
+  hid_device_info* list = hid_enumerate(kVendorNintendo, kProductProController);
+  for (const hid_device_info* d = list; d; d = d->next) {
+    found_any = true;
+    if (in_use.count(d->path)) continue;
+    auto c = std::make_unique<Controller>();
+    std::string err;
+    if (c->OpenPath(d->path, IsUsbBus(d), err)) {
+      out.push_back(std::make_unique<ProControllerPad>(std::move(c)));
+    } else {
+      error = err;
+    }
+  }
+  hid_free_enumeration(list);
+
+  // 8BitDo pelo Bluetooth (pelo receptor 2.4G ele já é um controle de Xbox).
+  // Um controle pode aparecer em mais de uma coleção: escolhe uma por controle.
+  list = hid_enumerate(kVendor8BitDo, kProduct8BitDoUltimate2);
+  std::vector<std::pair<std::string, const hid_device_info*>> picks;
+  for (const hid_device_info* d = list; d; d = d->next) {
+    if (!IsBluetooth(d)) continue;
+    std::string key = PhysicalKey(d);
+    auto it = std::find_if(picks.begin(), picks.end(),
+                           [&](const auto& p) { return p.first == key; });
+    if (it == picks.end()) picks.emplace_back(key, d);
+    else if (IsGamepadCollection(d) && !IsGamepadCollection(it->second)) it->second = d;
+  }
+  for (const auto& p : picks) {
+    found_any = true;
+    // Já aberto por qualquer uma das coleções dele?
+    bool busy = in_use.count(p.second->path) > 0;
+    for (const hid_device_info* d = list; d && !busy; d = d->next) {
+      if (IsBluetooth(d) && PhysicalKey(d) == p.first && in_use.count(d->path)) busy = true;
+    }
+    if (busy) continue;
+    hid_device* dev = hid_open_path(p.second->path);
+    if (!dev) {
+      error = "achei o 8BitDo, mas não consegui abrir. Feche programas que estejam usando o controle";
+      continue;
+    }
+    out.push_back(std::make_unique<EightBitDoPad>(dev, p.second->path));
+  }
+  hid_free_enumeration(list);
+
+  if (!found_any) {
+    error = "nenhum controle encontrado. Conecte o Pro Controller (cabo ou Bluetooth) "
+            "ou o 8BitDo Ultimate 2 pelo Bluetooth";
+  }
+  return out;
+}
+
 std::unique_ptr<Gamepad> OpenGamepad(std::string& error) {
-  auto c = std::make_unique<Controller>();
-  std::string pro_err;
-  if (c->Open(pro_err)) return std::make_unique<ProControllerPad>(std::move(c));
-
-  std::string bitdo_err;
-  if (auto p = Open8BitDo(bitdo_err)) return p;
-
-  // Mensagem do Pro Controller quando ele foi achado mas não abriu.
-  bool pro_found = pro_err.rfind("Nenhum", 0) != 0;
-  if (pro_found) error = pro_err;
-  else if (!bitdo_err.empty()) error = bitdo_err;
-  else error = "nenhum controle encontrado. Conecte o Pro Controller (cabo ou Bluetooth) "
-               "ou o 8BitDo Ultimate 2 pelo Bluetooth";
-  return nullptr;
+  auto pads = OpenNewGamepads({}, error);
+  if (pads.empty()) return nullptr;
+  return std::move(pads.front());  // o Pro Controller vem primeiro
 }
 
 }  // namespace procon

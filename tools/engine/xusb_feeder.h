@@ -20,8 +20,9 @@ class XusbFeeder {
   XusbFeeder(const XusbFeeder&) = delete;
   XusbFeeder& operator=(const XusbFeeder&) = delete;
 
-  // Acha o driver, vira o "dono" do controle virtual e liga ele no XInput.
-  bool Open(std::string& error);
+  // Acha o driver, vira o "dono" de um controle virtual livre e liga ele no
+  // XInput. all_busy fica true se todos os controles virtuais já têm dono.
+  bool Open(std::string& error, bool* all_busy = nullptr);
   void Close();
   bool IsOpen() const { return device_ != INVALID_HANDLE_VALUE; }
 

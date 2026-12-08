@@ -112,6 +112,11 @@ std::wstring StatusText() {
     return L"Pausado: " + Widen(st.steam_game) + L" (Steam)";
   }
   if (!st.connected) return L"Esperando o controle";
+  if (st.pads.size() > 1) {
+    std::wstring s = std::to_wstring(st.pads.size()) + L" controles conectados";
+    if (st.pc_mode) s += L" - modo computador";
+    return s;
+  }
   std::wstring s = st.usb ? L"Conectado (USB)" : L"Conectado (Bluetooth)";
   if (!st.pad_name.empty() && st.pad_name != "Pro Controller") s += L" - " + Widen(st.pad_name);
   if (st.pc_mode) s += L" - modo computador";
@@ -448,14 +453,25 @@ void OnEngineEvent(const EventMsg& m) {
 }
 
 void CheckBattery() {
+  // Avisa uma vez quando algum controle sem fio fica com a bateria baixa; o
+  // aviso volta a valer quando nenhum está perto de baixo.
   EngineStatus st = g_engine.GetStatus();
-  if (!st.connected || st.usb || st.charging || !st.battery_known) {
-    if (st.charging) g_low_battery_warned = false;
-    return;
+  bool any_low = false, near_low = false;
+  std::string low_name;
+  for (const PadStatus& p : st.pads) {
+    if (!p.connected || p.usb || p.charging || !p.battery_known) continue;
+    if (p.battery <= 3) near_low = true;  // margem para não avisar de novo à toa
+    if (p.battery <= 2) {
+      any_low = true;
+      low_name = p.pad_name;
+    }
   }
-  if (st.battery <= 2 && !g_low_battery_warned) {
+  if (!near_low) g_low_battery_warned = false;
+  if (!any_low) return;
+  if (!g_low_battery_warned) {
     g_low_battery_warned = true;
-    Notify(L"Bateria do controle baixa. Conecte o cabo para carregar.", true);
+    std::wstring who = st.pads.size() > 1 ? L" (" + Widen(low_name) + L")" : L"";
+    Notify(L"Bateria do controle baixa" + who + L". Conecte o cabo para carregar.", true);
   }
 }
 
