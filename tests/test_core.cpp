@@ -8,7 +8,6 @@
 #include "procon/mapping.h"
 #include "procon/protocol.h"
 #include "procon/settings.h"
-#include "procon/steam.h"
 #include "procon/update.h"
 
 using namespace procon;
@@ -154,48 +153,6 @@ static void TestGyroStick() {
   CHECK(Near(out.StickX(), -1.0f));
 }
 
-static void TestSteam() {
-  std::vector<ProcessEntry> ps = {
-      {4, 0, "System"},
-      {100, 4, "explorer.exe"},
-      {200, 100, "steam.exe"},
-      {210, 200, "steamwebhelper.exe"},
-      {211, 210, "steamwebhelper.exe"},
-      {220, 200, "GameOverlayUI.exe"},
-      {300, 100, "chrome.exe"},
-  };
-  // Só a Steam aberta, sem jogo.
-  CHECK(!FindSteamGame(ps));
-
-  // Jogo aberto direto pela Steam.
-  auto with_game = ps;
-  with_game.push_back({400, 200, "Hades.exe"});
-  std::string name;
-  CHECK(FindSteamGame(with_game, &name));
-  CHECK(name == "Hades.exe");
-
-  // Jogo que passa por um launcher (neto da Steam).
-  auto launcher = ps;
-  launcher.push_back({500, 200, "EALauncher.exe"});
-  launcher.push_back({501, 500, "Game.exe"});
-  CHECK(FindSteamGame(launcher));
-
-  // Jogo aberto fora da Steam (pelo Explorer) não conta.
-  auto outside = ps;
-  outside.push_back({600, 100, "FortniteClient-Win64-Shipping.exe"});
-  CHECK(!FindSteamGame(outside));
-
-  // Pai que já fechou (PID não existe mais) não conta.
-  auto orphan = ps;
-  orphan.push_back({700, 999, "Algo.exe"});
-  CHECK(!FindSteamGame(orphan));
-
-  CHECK(ShouldPause(SteamMode::Auto, true));
-  CHECK(!ShouldPause(SteamMode::Auto, false));
-  CHECK(ShouldPause(SteamMode::Always, false));
-  CHECK(!ShouldPause(SteamMode::Never, true));
-}
-
 static void TestSettings() {
   // Padrão sobrevive a ida e volta.
   Settings def;
@@ -210,7 +167,6 @@ static void TestSettings() {
   s.stick_full_speed_dps = 500;
   s.gyro_invert_y = true;
   s.gyro_horizontal = GyroHorizontal::Roll;
-  s.steam = SteamMode::Never;
   s.home_light = false;
   s.rumble = false;
   s.hide_device = false;
@@ -230,7 +186,8 @@ static void TestSettings() {
   CHECK(!h.home_light);
   CHECK(h.rumble && !ParseSettings("vibracao = nao").rumble);
   CHECK(h.hide_device && !ParseSettings("esconder_controle = nao").hide_device);
-  CHECK(h.steam == SteamMode::Auto);
+  // Arquivos antigos com "steam = ..." (opção que saiu) continuam abrindo.
+  CHECK(ParseSettings("steam = sempre\n") == def);
 
   // Valor fora da faixa é ignorado.
   CHECK(ParseSettings("velocidade_analogico = -5").stick_full_speed_dps ==
@@ -242,13 +199,12 @@ static void TestSettings() {
   CHECK(old.buttons[static_cast<size_t>(Source::Capture)] == Target::LB);
   CHECK(old.buttons[static_cast<size_t>(Source::ZL)] == Target::LT);  // valor inválido: fica
 
-  // Perfil: troca botões e giroscópio, mantém Steam e luz.
+  // Perfil: troca botões e giroscópio, mantém a luz.
   Settings cur;
-  cur.steam = SteamMode::Never;
   cur.home_light = false;
   ApplyProfile(s, cur);
   CHECK(cur.buttons == s.buttons && cur.gyro == s.gyro && cur.stick_full_speed_dps == 500);
-  CHECK(cur.steam == SteamMode::Never && !cur.home_light);
+  CHECK(!cur.home_light);
   CHECK(!cur.pc_mode && cur.pc_buttons == DefaultPcMap());  // modo computador é global
 
   CHECK(SanitizeProfileName("  Jogo: Tiro/2*  ") == "Jogo Tiro2");
@@ -465,7 +421,6 @@ int main() {
   TestGyroCalibration();
   TestGyroMouse();
   TestGyroStick();
-  TestSteam();
   TestSettings();
   TestDesktop();
   TestUpdate();

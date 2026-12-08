@@ -1,5 +1,6 @@
 // Motor do ProconWin: lê os controles físicos, alimenta um controle de Xbox
-// 360 virtual para cada um, cuida do giroscópio, da Steam e da reconexão.
+// 360 virtual para cada um, cuida do giroscópio, do modo computador e da
+// reconexão.
 // Uma thread procura controles novos e cada controle conectado ganha a sua
 // própria thread; o programa de console e o app da bandeja só mostram e
 // mudam as configurações.
@@ -46,9 +47,7 @@ struct PadStatus {
 // botão apertado (ou o de menor jogador). pads tem todos os conectados,
 // ordenados pelo jogador.
 struct EngineStatus : PadStatus {
-  bool paused = false;  // pausado por causa da Steam
   bool pc_mode = false;  // modo computador ligado (mouse e teclado)
-  std::string steam_game;  // jogo que causou a pausa (se houver)
   std::string driver_error;  // vazio se o driver está ok
   std::vector<PadStatus> pads;
 };
@@ -57,8 +56,6 @@ enum class EngineEvent {
   Connected,
   Disconnected,
   PoweredOff,
-  Paused,
-  Resumed,
   DriverError,
   PcModeChanged,  // ligado ou desligado pelo controle (segurando Captura)
   Info,
@@ -99,7 +96,7 @@ class Engine {
   std::atomic<bool> hide_warned_{false};  // avisou que o filtro não está instalado
   mutable std::mutex mu_;
   Settings settings_;
-  EngineStatus status_;               // campos globais (Steam, driver, modo computador)
+  EngineStatus status_;               // campos globais (driver, modo computador)
   std::map<int, PadStatus> pad_status_;  // por controle (id do PadWorker)
   int last_active_pad_ = -1;           // último controle com botão apertado
 };

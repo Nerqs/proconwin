@@ -13,7 +13,6 @@
 #include "procon/desktop.h"
 #include "procon/gyro.h"
 #include "procon/mapping.h"
-#include "procon/steam.h"
 
 namespace procon {
 
@@ -28,7 +27,6 @@ struct Settings {
   GyroHorizontal gyro_horizontal = GyroHorizontal::Both;
   bool gyro_invert_x = false;
   bool gyro_invert_y = false;
-  SteamMode steam = SteamMode::Auto;
   bool home_light = true;
   bool rumble = true;  // vibração vinda dos jogos (e o aviso do modo computador)
   bool check_updates = true;  // o app procura versão nova no GitHub ao abrir
@@ -67,7 +65,7 @@ int StickLevelOf(float full_speed_dps);
 DesktopSettings ToDesktopSettings(const Settings& s);
 
 // Um perfil guarda o que muda de jogo para jogo: botões e giroscópio.
-// Steam, luz do HOME e o nome do perfil em uso continuam globais.
+// Luz do HOME, vibração e o nome do perfil em uso continuam globais.
 void ApplyProfile(const Settings& profile, Settings& current);
 
 // Nome de perfil seguro para virar nome de arquivo: tira caracteres que o

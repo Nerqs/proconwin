@@ -6,7 +6,7 @@
 //
 // Uso:
 //   procon_virtual [--layout posicao|nome] [--gyro off|mouse|stick] [--sens N]
-//                  [--steam auto|sempre|nunca] [--luz-home on|off]
+//                  [--luz-home on|off]
 //
 //   --layout posicao  B da Nintendo = A do Xbox (padrão)
 //   --layout nome     A da Nintendo = A do Xbox
@@ -14,18 +14,13 @@
 //   --gyro stick      giroscópio soma no analógico direito
 //   --sens N          sensibilidade do giroscópio (mouse: pixels por grau;
 //                     analógico: °/s para o analógico chegar no fim)
-//   --steam auto      pausa enquanto um jogo aberto pela Steam estiver rodando
-//                     (padrão), para o Steam Input usar o controle sozinho
-//   --steam sempre    "Estou usando a Steam": fica sempre pausado
-//   --steam nunca     nunca pausa
 //   --luz-home off    apaga a luz do botão HOME (padrão: on)
 //   --sem-vibracao    desliga a vibração
 //   --modo-pc         começa no modo computador (mouse e teclado)
 //
 // Durante o uso: Captura recalibra o drift (deixe o controle parado),
-// segurar HOME por 3 s desliga o controle (Bluetooth), a tecla S liga e
-// desliga o "Estou usando a Steam", a tecla L acende/apaga a luz do
-// HOME, Ctrl+C sai.
+// segurar HOME por 3 s desliga o controle (Bluetooth), a tecla L
+// acende/apaga a luz do HOME, Ctrl+C sai.
 //
 // Se o controle desconectar ou for desligado, o programa espera ele voltar.
 #ifndef NOMINMAX
@@ -71,11 +66,6 @@ bool ParseArgs(int argc, char** argv, Settings& o) {
       else if (v == "mouse") o.gyro = GyroMode::Mouse;
       else if (v == "stick") o.gyro = GyroMode::RightStick;
       else return false;
-    } else if (a == "--steam" && next(v)) {
-      if (v == "auto") o.steam = SteamMode::Auto;
-      else if (v == "sempre") o.steam = SteamMode::Always;
-      else if (v == "nunca") o.steam = SteamMode::Never;
-      else return false;
     } else if (a == "--sem-vibracao") {
       o.rumble = false;
     } else if (a == "--modo-pc") {
@@ -98,15 +88,6 @@ bool ParseArgs(int argc, char** argv, Settings& o) {
   return true;
 }
 
-const char* SteamModeName(SteamMode m) {
-  switch (m) {
-    case SteamMode::Auto: return "automático (pausa com jogo da Steam)";
-    case SteamMode::Always: return "Estou usando a Steam (pausado)";
-    case SteamMode::Never: return "nunca pausa";
-  }
-  return "";
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -115,7 +96,7 @@ int main(int argc, char** argv) {
   if (!ParseArgs(argc, argv, cfg)) {
     std::fprintf(stderr,
                  "Uso: procon_virtual [--layout posicao|nome] [--gyro off|mouse|stick] [--sens N]\n"
-                 "                    [--steam auto|sempre|nunca] [--luz-home on|off]\n"
+                 "                    [--luz-home on|off]\n"
                  "                    [--modo-pc] [--sem-vibracao]\n");
     return 1;
   }
@@ -126,11 +107,10 @@ int main(int argc, char** argv) {
               cfg.gyro == GyroMode::Off     ? "desligado"
               : cfg.gyro == GyroMode::Mouse ? "mouse"
                                             : "analógico direito");
-  std::printf("Steam: %s\n", SteamModeName(cfg.steam));
   std::printf("Captura = recalibrar giroscópio | segurar HOME 3 s = desligar o controle\n"
               "segurar Captura 1 s ou P = modo computador (mouse e teclado)\n"
               "+ e - = sensibilidade do giroscópio | D = diagnóstico\n"
-              "S = Estou usando a Steam (liga/desliga) | L = luz do HOME | V = vibração | Ctrl+C = sair\n");
+              "L = luz do HOME | V = vibração | Ctrl+C = sair\n");
   if (cfg.pc_mode) std::printf("Modo computador ligado.\n");
 
   Engine engine;
@@ -138,7 +118,6 @@ int main(int argc, char** argv) {
     std::printf("%s\n", text.c_str());
   });
 
-  const SteamMode base = cfg.steam == SteamMode::Always ? SteamMode::Auto : cfg.steam;
   while (!g_quit) {
     while (_kbhit()) {
       int c = _getch();
@@ -162,10 +141,6 @@ int main(int argc, char** argv) {
         cfg.pc_mode = !cfg.pc_mode;
         engine.SetSettings(cfg);
         std::printf("Modo computador %s\n", cfg.pc_mode ? "ligado" : "desligado");
-      } else if (c == 's' || c == 'S') {
-        cfg.steam = cfg.steam == SteamMode::Always ? base : SteamMode::Always;
-        engine.SetSettings(cfg);
-        std::printf("Steam: %s\n", SteamModeName(cfg.steam));
       } else if (c == 'v' || c == 'V') {
         cfg.rumble = !cfg.rumble;
         engine.SetSettings(cfg);

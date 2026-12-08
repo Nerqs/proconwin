@@ -34,8 +34,6 @@ class UiModel {
 
   virtual bool Autostart() = 0;
   virtual void SetAutostart(bool on) = 0;
-  virtual procon::SteamMode SteamBase() = 0;  // modo sem "Estou usando a Steam"
-  virtual void SetSteamBase(procon::SteamMode m) = 0;
   virtual void Recalibrate() = 0;
   virtual void OpenFolder() = 0;
   virtual void HideWindow() = 0;

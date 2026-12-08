@@ -14,13 +14,11 @@
 
 #include "desktop_input.h"
 #include "device_hider.h"
-#include "processes.h"
 #include "procon/desktop.h"
 #include "procon/gamepad.h"
 #include "procon/gyro.h"
 #include "procon/mapping.h"
 #include "procon/protocol.h"
-#include "procon/steam.h"
 #include "xusb_feeder.h"
 
 namespace procon {
@@ -61,12 +59,10 @@ std::string DiagnosticsText(const EngineStatus& st, const Settings& cfg) {
   std::snprintf(buf, sizeof(buf),
                 "Controles conectados: %d\n"
                 "Driver: %s\n"
-                "Pausado pela Steam: %s | modo computador: %s\n"
-                "Giroscópio: %d | Steam: %d",
+                "Modo computador: %s | giroscópio: %d",
                 static_cast<int>(st.pads.size()),
-                st.driver_error.empty() ? "ok" : st.driver_error.c_str(), st.paused ? "sim" : "não",
-                st.pc_mode ? "ligado" : "desligado", static_cast<int>(cfg.gyro),
-                static_cast<int>(cfg.steam));
+                st.driver_error.empty() ? "ok" : st.driver_error.c_str(),
+                st.pc_mode ? "ligado" : "desligado", static_cast<int>(cfg.gyro));
   out = buf;
   for (const PadStatus& p : st.pads) {
     std::snprintf(
@@ -420,12 +416,13 @@ void PadWorker::Run() {
     submit(ToReport(xs));
   }
 
-  // Solta tudo: o controle original volta a aparecer (para a Steam, por
-  // exemplo), o controle virtual some do XInput, a vibração para.
-  hider.Release();
+  // Solta tudo: o controle virtual some do XInput, a vibração para e, por
+  // último, o controle original volta a aparecer (o filtro reinicia ele no
+  // Windows, então ele precisa estar fechado aqui antes).
   virt.Close();
   if (rumbling) pad.Rumble(0, 0);
   pad_.reset();
+  hider.Release();
   SendDesktopFrame(desk.Release());
   {
     std::lock_guard<std::mutex> l(engine_.mu_);
@@ -498,13 +495,7 @@ void Engine::Emit(EngineEvent e, const std::string& text) {
 }
 
 void Engine::Run() {
-  Settings cfg;
-  unsigned seen_version = ~0u;
-  bool steam_game = false;
-  std::string steam_game_name;
-  bool paused = false;
   bool waiting_msg_shown = false;
-  auto next_steam_check = Clock::now();
   auto next_scan = Clock::now();
   int next_worker_id = 0;
 
@@ -521,47 +512,6 @@ void Engine::Run() {
 
   while (!stop_) {
     auto now = Clock::now();
-
-    if (settings_version_ != seen_version) {
-      seen_version = settings_version_;
-      Settings old = cfg;
-      cfg = GetSettings();
-      if (old.steam != cfg.steam) next_steam_check = now;
-    }
-
-    // A cada 2 s, procura jogo aberto pela Steam.
-    if (cfg.steam == SteamMode::Auto && now >= next_steam_check) {
-      std::string name;
-      steam_game = FindSteamGame(ListProcesses(), &name);
-      steam_game_name = name;
-      next_steam_check = now + std::chrono::seconds(2);
-    }
-
-    bool want_pause = ShouldPause(cfg.steam, steam_game);
-    if (want_pause != paused) {
-      paused = want_pause;
-      std::string game = cfg.steam == SteamMode::Always ? std::string() : steam_game_name;
-      {
-        std::lock_guard<std::mutex> l(mu_);
-        status_.paused = paused;
-        status_.steam_game = paused ? game : std::string();
-      }
-      if (paused) {
-        stop_all();
-        Emit(EngineEvent::Paused,
-             game.empty() ? "Pausado: a Steam fica com o controle."
-                          : "Pausado: jogo da Steam aberto (" + game +
-                                "). O Steam Input fica com o controle.");
-      } else {
-        Emit(EngineEvent::Resumed, "Voltando: o controle de Xbox 360 virtual está ativo de novo.");
-        next_scan = now;
-        waiting_msg_shown = false;
-      }
-    }
-    if (paused) {
-      Sleep(200);
-      continue;
-    }
 
     // Tira da lista os controles que desconectaram (a thread já terminou).
     for (auto it = workers.begin(); it != workers.end();) {

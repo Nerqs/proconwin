@@ -8,14 +8,16 @@
 //  1. Abre o caminho HID do controle (o mesmo que o hidapi usa) com CreateFile.
 //  2. Manda IOCTL_PROCONWIN_HIDE_CLAIM nesse handle. A partir daí, até esse
 //     handle ser fechado:
-//     - só o processo que pediu e a Steam (steam.exe) conseguem abrir o
-//       controle; os outros programas (jogos, DirectInput, GameInput...) recebem
-//       "acesso negado" e não enxergam o Pro Controller, só o controle de Xbox;
+//     - só o processo que pediu consegue abrir o controle; os outros
+//       programas (jogos, Steam, DirectInput, GameInput...) recebem "acesso
+//       negado" e não enxergam o Pro Controller, só o controle de Xbox;
 //     - quem já estava com o controle aberto antes para de receber os botões
 //       (as leituras ficam esperando) e o que ele escreve no controle é
 //       descartado. Quando o ProconWin solta, as leituras voltam a andar.
-//  3. Fecha o handle para mostrar o controle de novo (pausa da Steam, sair do
-//     programa ou o programa fechar sozinho: o Windows fecha o handle).
+//  3. Fecha o handle para mostrar o controle de novo (sair do programa, ou o
+//     programa fechar sozinho: o Windows fecha o handle). O filtro reinicia o
+//     dispositivo, e todo mundo enxerga o Pro Controller como se ele tivesse
+//     acabado de conectar.
 //
 // Se o filtro não estiver instalado nesse controle, o IOCTL falha (o driver
 // do Windows não conhece esse código) e nada muda.

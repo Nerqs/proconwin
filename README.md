@@ -1,6 +1,6 @@
 # ProconWin
 
-Suporte nativo ao Pro Controller do Switch no Windows: o controle aparece como um controle de Xbox 360, com giroscópio, vibração, perfis por jogo e um modo para usar o PC (mouse e teclado), sem modo de teste, sem desligar o Secure Boot e sem atrapalhar o Steam Input.
+Suporte nativo ao Pro Controller do Switch no Windows: o controle aparece como um controle de Xbox 360, com giroscópio, vibração, perfis por jogo e um modo para usar o PC (mouse e teclado), sem modo de teste, sem desligar o Secure Boot. Na Steam ele também aparece como controle de Xbox.
 
 ## Controles
 
@@ -21,8 +21,7 @@ Um controle de cada vez: o próximo só começa quando o anterior está 100%.
 - Botões pela posição (padrão) ou pelo nome, editor de botões clicando no desenho do controle, e perfis por jogo
 - Giroscópio como mouse ou como analógico direito, com sensibilidade de 1 a 10
 - Modo computador: analógico direito = mouse, ZL/ZR = cliques, outros botões = teclas (liga segurando Captura 1 s)
-- Esconde o Pro Controller original dos jogos (só o controle de Xbox aparece, sem botão em dobro); a Steam continua vendo ele
-- Pausa sozinho quando um jogo da Steam abre (o Steam Input assume), ou pelo botão "Estou usando a Steam"
+- Esconde o Pro Controller original dos jogos e da Steam (só o controle de Xbox aparece, sem botão em dobro); ao fechar o ProconWin, o Pro Controller volta ao normal
 - Reconexão automática, bateria, luz do HOME, vibração liga/desliga, segurar HOME 3 s desliga o controle
 - Avisa quando sai uma versão nova e atualiza com um clique
 
@@ -36,7 +35,7 @@ O driver é instalado com um certificado criado só para o seu PC. A chave priva
 
 **Atualizar:** quando sair uma versão nova, o ProconWin avisa ao lado do relógio e mostra uma faixa azul na janela. Clique em **Atualizar agora**: ele baixa o instalador, confere o arquivo (SHA-256) e atualiza sozinho, mantendo as configurações e os perfis. Dá para desligar o aviso nas opções.
 
-Como usar cada opção, Steam, modo computador e problemas comuns: veja [driver/README.md](driver/README.md).
+Como usar cada opção, modo computador e problemas comuns: veja [driver/README.md](driver/README.md).
 
 > O ProconWin é um projeto independente, **sem nenhuma ligação com a Nintendo**, a Microsoft ou a Valve. Nintendo Switch, Joy-Con e Pro Controller são marcas da Nintendo; Xbox é marca da Microsoft; Steam é marca da Valve. Elas aparecem aqui só para dizer com o que o programa funciona.
 
@@ -44,9 +43,9 @@ Como usar cada opção, Steam, modo computador e problemas comuns: veja [driver/
 
 | Pasta | O que tem |
 | --- | --- |
-| `core/` | Núcleo: protocolo do controle, mapeamento para Xbox, giroscópio, Steam, modo computador, configurações e atualização |
+| `core/` | Núcleo: protocolo do controle, mapeamento para Xbox, giroscópio, modo computador, configurações e atualização |
 | `driver/` | Driver do controle virtual (`ProconWinXusb`, modo usuário) e os scripts de instalação |
-| `tools/engine/` | Motor: Pro Controller para o controle virtual, reconexão e pausa da Steam |
+| `tools/engine/` | Motor: Pro Controller para o controle virtual, reconexão e o filtro que esconde o controle original |
 | `tools/procon_tray/` | O app (janela e bandeja) |
 | `tools/procon_virtual/` | Versão de console do app |
 | `tools/procon_proto/` | Protótipo de console para testar o controle |

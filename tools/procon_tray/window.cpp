@@ -156,8 +156,6 @@ class Model : public ui::UiModel {
   std::string Diagnostics() override { return DiagnosticsText(g_hooks.status(), g_hooks.get()); }
   bool Autostart() override { return g_hooks.autostart(); }
   void SetAutostart(bool on) override { g_hooks.set_autostart(on); }
-  SteamMode SteamBase() override { return g_hooks.steam_base(); }
-  void SetSteamBase(SteamMode m) override { g_hooks.set_steam_base(m); }
   void Recalibrate() override { g_hooks.recalibrate(); }
   void OpenFolder() override { g_hooks.open_folder(); }
   void HideWindow() override { PostMessageW(g_hwnd, WM_CLOSE, 0, 0); }
