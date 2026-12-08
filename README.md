@@ -98,9 +98,9 @@ Para conectar por Bluetooth: Configurações > Bluetooth > adicionar dispositivo
 
 ## Publicar uma versão nova
 
-1. Troque a versão em `project(proconwin VERSION x.y.z)` no `CMakeLists.txt`.
-2. Depois do merge no `main`, crie a tag: `git tag vx.y.z && git push origin vx.y.z`.
-3. O GitHub Actions compila, monta o instalador e publica a versão. Os apps instalados avisam sozinhos.
+É automático: cada push (merge) no `main` faz o GitHub Actions compilar, montar o instalador e publicar a versão `v1.0.N` (N = número da execução, sempre cresce) como a mais recente. Os apps instalados avisam sozinhos. Ficam só as 10 versões mais novas.
+
+Para pular para 1.1, 2.0 etc., troque só o maior.menor em `project(proconwin VERSION x.y.0)` no `CMakeLists.txt`; o último número o CI preenche.
 
 ## Licença
 

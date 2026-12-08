@@ -1,6 +1,20 @@
 cmake_minimum_required(VERSION 3.20)
-# Versão do ProconWin. A tag da release (v1.0.0) tem que ser igual.
+# Versão do ProconWin. Troque só o 1.0 (maior.menor): o último número o CI
+# preenche sozinho a cada push no main (número da execução), e cada push vira
+# uma versão publicada que o app instalado encontra.
 project(proconwin VERSION 1.0.0 LANGUAGES CXX)
+
+# O CI passa -DPROCON_VERSION=1.0.48; sem isso fica a versão de cima.
+set(PROCON_VERSION "" CACHE STRING "Versão completa x.y.z (o CI preenche)")
+if(PROCON_VERSION)
+  if(NOT PROCON_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
+    message(FATAL_ERROR "PROCON_VERSION precisa ser x.y.z (veio '${PROCON_VERSION}')")
+  endif()
+  set(PROJECT_VERSION ${PROCON_VERSION})
+  set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})
+  set(PROJECT_VERSION_MINOR ${CMAKE_MATCH_2})
+  set(PROJECT_VERSION_PATCH ${CMAKE_MATCH_3})
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
