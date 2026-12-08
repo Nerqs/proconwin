@@ -59,4 +59,8 @@ std::unique_ptr<Gamepad> OpenGamepad(std::string& error);
 std::vector<std::unique_ptr<Gamepad>> OpenNewGamepads(const std::set<std::string>& in_use,
                                                       std::string& error);
 
+// Caminhos HID dos Pro Controllers conectados (sem abrir). O motor usa para
+// pedir que eles sejam escondidos antes de abrir.
+std::vector<std::string> ListProControllerPaths();
+
 }  // namespace procon

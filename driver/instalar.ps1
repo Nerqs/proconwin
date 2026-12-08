@@ -99,6 +99,17 @@ if ($hasHide) {
   }
 }
 
+# Serviço que esconde e mostra o Pro Controller (reinicia o controle no
+# Windows, o que precisa de administrador).
+$service = Join-Path $here 'procon_service.exe'
+if (Test-Path $service) {
+  Write-Host 'Instalando o serviço do ProconWin...'
+  & $service install
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host 'O serviço não foi instalado; o controle original não vai ser escondido.' -ForegroundColor Yellow
+  }
+}
+
 Write-Host ''
 Write-Host 'Pronto. Agora conecte o Pro Controller e abra o procon_tray.exe' -ForegroundColor Green
 if ($code -eq 3010) {

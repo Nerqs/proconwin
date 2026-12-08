@@ -93,12 +93,13 @@ class Engine {
   std::atomic<bool> stop_{false};
   std::atomic<unsigned> recalibrate_gen_{0};
   std::atomic<unsigned> settings_version_{0};
-  std::atomic<bool> hide_warned_{false};  // avisou que o filtro não está instalado
+  std::atomic<bool> hide_warned_{false};  // avisou que não deu para esconder
   mutable std::mutex mu_;
   Settings settings_;
   EngineStatus status_;               // campos globais (driver, modo computador)
   std::map<int, PadStatus> pad_status_;  // por controle (id do PadWorker)
   int last_active_pad_ = -1;           // último controle com botão apertado
+  std::map<std::string, HideState> hide_state_;  // por caminho HID
 };
 
 }  // namespace procon

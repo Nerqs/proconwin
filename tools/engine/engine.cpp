@@ -132,8 +132,6 @@ void PadWorker::Run() {
   GyroCalibrator gyro_cal;
   GyroOutput gyro_out(GyroSettings{});
   XusbFeeder virt;
-  DeviceHider hider;
-  bool hide_applied = false;  // já pediu (ou soltou) conforme a opção
   bool driver_error_shown = false;
   auto next_driver_try = Clock::now();
 
@@ -155,7 +153,14 @@ void PadWorker::Run() {
 
   {
     bool usb = pad.IsUsb();
+    HideState hide = HideState::Off;
+    {
+      std::lock_guard<std::mutex> l(engine_.mu_);
+      auto it = engine_.hide_state_.find(path_);
+      if (it != engine_.hide_state_.end()) hide = it->second;
+    }
     SetStatus([&](PadStatus& s) {
+      s.hide = hide;
       s.connected = true;
       s.usb = usb;
       s.pad_name = name;
@@ -196,7 +201,6 @@ void PadWorker::Run() {
       gyro_out.Reset();
       if (first || old.home_light != cfg.home_light) pad.SetHomeLight(cfg.home_light);
       if (old.pc_mode && !cfg.pc_mode) SendDesktopFrame(desk.Release());
-      if (old.hide_device != cfg.hide_device) hide_applied = false;
     }
 
     unsigned recal = engine_.recalibrate_gen_;
@@ -233,21 +237,6 @@ void PadWorker::Run() {
       }
       engine_.Emit(EngineEvent::Info, "O " + name + " agora é um controle de Xbox 360.");
       current_player = -1;
-    }
-
-    // Esconde (ou mostra) o controle original conforme a opção. Só depois do
-    // controle virtual abrir: sem ele, esconder deixaria o jogo sem controle.
-    if (!hide_applied) {
-      hide_applied = true;
-      HideState hs = HideState::Off;
-      if (cfg.hide_device) hs = hider.Claim(path_);
-      else hider.Release();
-      SetStatus([&](PadStatus& s) { s.hide = hs; });
-      if (hs == HideState::NotInstalled && !engine_.hide_warned_.exchange(true)) {
-        engine_.Emit(EngineEvent::Info,
-                     "O filtro que esconde o controle original não está instalado no " + name +
-                         "; alguns jogos podem ver dois controles. Reinstale o ProconWin.");
-      }
     }
 
     int got = pad.Poll(st, 100);
@@ -416,13 +405,10 @@ void PadWorker::Run() {
     submit(ToReport(xs));
   }
 
-  // Solta tudo: o controle virtual some do XInput, a vibração para e, por
-  // último, o controle original volta a aparecer (o filtro reinicia ele no
-  // Windows, então ele precisa estar fechado aqui antes).
+  // Solta tudo: o controle virtual some do XInput, a vibração para.
   virt.Close();
   if (rumbling) pad.Rumble(0, 0);
   pad_.reset();
-  hider.Release();
   SendDesktopFrame(desk.Release());
   {
     std::lock_guard<std::mutex> l(engine_.mu_);
@@ -495,6 +481,10 @@ void Engine::Emit(EngineEvent e, const std::string& text) {
 }
 
 void Engine::Run() {
+  Settings cfg;
+  unsigned seen_version = ~0u;
+  std::set<std::string> hide_tried;  // caminhos que já pedimos para esconder
+  bool hid_any = false;               // pediu ao serviço pelo menos uma vez
   bool waiting_msg_shown = false;
   auto next_scan = Clock::now();
   int next_worker_id = 0;
@@ -510,8 +500,24 @@ void Engine::Run() {
     duplicates.clear();
   };
 
+  // Esconde de novo do zero: o serviço mostra todos (reinicia cada um) e
+  // os controles abertos caem e reconectam sozinhos.
+  auto show_all = [&]() {
+    if (hid_any) ShowAllDevices();
+    hid_any = false;
+    hide_tried.clear();
+    std::lock_guard<std::mutex> l(mu_);
+    hide_state_.clear();
+  };
+
   while (!stop_) {
     auto now = Clock::now();
+
+    if (settings_version_ != seen_version) {
+      seen_version = settings_version_;
+      cfg = GetSettings();
+      if (!cfg.hide_device) show_all();
+    }
 
     // Tira da lista os controles que desconectaram (a thread já terminou).
     for (auto it = workers.begin(); it != workers.end();) {
@@ -534,6 +540,36 @@ void Engine::Run() {
       std::set<std::string> in_use;
       for (const auto& w : workers) in_use.insert(w->Path());
       for (const auto& d : duplicates) in_use.insert(d.first);
+
+      // Antes de abrir: pede para esconder os Pro Controllers novos. O
+      // serviço reinicia cada um (quem estava com ele aberto perde o acesso),
+      // então só abre na próxima volta.
+      bool restarted = false;
+      if (cfg.hide_device) {
+        for (const std::string& path : ListProControllerPaths()) {
+          if (hide_tried.count(path)) continue;
+          hide_tried.insert(path);
+          hid_any = true;
+          std::string detail;
+          HideState hs = HideDevice(path, &detail);
+          {
+            std::lock_guard<std::mutex> l(mu_);
+            hide_state_[path] = hs;
+          }
+          if (hs == HideState::Hidden) {
+            restarted = true;
+          } else if (!hide_warned_.exchange(true)) {
+            Emit(EngineEvent::Info,
+                 std::string("Não deu para esconder o Pro Controller original: ") +
+                     HideStateText(hs) + (detail.empty() ? "" : " (" + detail + ")") + ".");
+          }
+        }
+      }
+      if (restarted) {
+        next_scan = now + std::chrono::milliseconds(500);
+        Sleep(50);
+        continue;
+      }
 
       std::string err;
       auto found = OpenNewGamepads(in_use, err);
@@ -569,6 +605,7 @@ void Engine::Run() {
   }
 
   stop_all();
+  show_all();
 }
 
 }  // namespace procon
