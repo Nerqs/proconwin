@@ -11,6 +11,12 @@ namespace procon {
 
 enum class GyroMode { Off, Mouse, RightStick };
 
+// O que move o eixo horizontal (esquerda/direita):
+//   Yaw  = girar o controle como um volante deitado (eixo vertical)
+//   Roll = tombar o controle para os lados
+//   Both = os dois somados (padrão): girar ou tombar, o que for mais natural
+enum class GyroHorizontal { Yaw, Roll, Both };
+
 struct GyroSettings {
   GyroMode mode = GyroMode::Off;
 
@@ -18,6 +24,9 @@ struct GyroSettings {
   // inclinar para cima/baixo. Índices 0=X, 1=Y, 2=Z do giroscópio.
   int yaw_axis = 2;
   int pitch_axis = 1;
+  // "roll" é tombar o controle para a esquerda/direita.
+  int roll_axis = 0;
+  GyroHorizontal horizontal = GyroHorizontal::Both;
   bool invert_x = false;
   bool invert_y = false;
 
